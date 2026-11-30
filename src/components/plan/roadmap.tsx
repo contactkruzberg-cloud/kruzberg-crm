@@ -9,7 +9,8 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { usePlanWrite, type PlanData } from '@/hooks/use-plan';
-import { TEMPLATES, addDays, daysBetween, jLabel, stepDate, templateInfo, type PlanProject, type PlanStep } from '@/lib/plan/model';
+import { TEMPLATES, addDays, daysBetween, jLabel, peopleOf, stepDate, templateInfo, type PlanPerson, type PlanProject, type PlanStep } from '@/lib/plan/model';
+import { AssignMenu, PeoplePicker, PersonDots } from './people';
 import { cn } from '@/lib/utils';
 
 const PROJECT_COLORS = ['hsl(211 100% 50%)', 'hsl(340 80% 55%)', 'hsl(28 100% 50%)', 'hsl(250 70% 60%)', 'hsl(175 70% 38%)', 'hsl(140 55% 40%)'];
@@ -75,7 +76,7 @@ function Timeline({ projects, steps, today, colorOf }: { projects: PlanProject[]
 
 // ---------- Un projet et ses étapes ----------
 
-function StepRow({ p, s, today, color }: { p: PlanProject; s: PlanStep; today: string; color: string }) {
+function StepRow({ p, s, today, color, people }: { p: PlanProject; s: PlanStep; today: string; color: string; people: PlanPerson[] }) {
   const write = usePlanWrite();
   const date = stepDate(p, s);
   const late = !s.done_at && date < today;
@@ -101,6 +102,7 @@ function StepRow({ p, s, today, color }: { p: PlanProject; s: PlanStep; today: s
         className={cn('min-w-0 flex-1 bg-transparent text-[14px] outline-none', s.done_at && 'text-muted-foreground line-through', s.offset_days === 0 && 'font-semibold')}
       />
       {s.phase && <span className="hidden shrink-0 text-[12px] text-muted-foreground sm:inline">{s.phase}</span>}
+      <AssignMenu ids={s.people} people={people} onChange={(ids) => write.mutate({ op: 'update', table: 'plan_steps', id: s.id, patch: { people: ids } })} />
       <label className={cn('relative shrink-0 cursor-pointer text-right text-[12.5px] tabular-nums', late ? 'font-medium text-[hsl(var(--status-urgent))]' : soon ? 'font-medium text-[hsl(var(--status-warning))]' : 'text-muted-foreground')}>
         {shortDate(date)}
         <input
@@ -118,7 +120,7 @@ function StepRow({ p, s, today, color }: { p: PlanProject; s: PlanStep; today: s
   );
 }
 
-function ProjectBlock({ p, steps, today, color, defaultOpen }: { p: PlanProject; steps: PlanStep[]; today: string; color: string; defaultOpen: boolean }) {
+function ProjectBlock({ p, steps, today, color, defaultOpen, people, person }: { p: PlanProject; steps: PlanStep[]; today: string; color: string; defaultOpen: boolean; people: PlanPerson[]; person: string | null }) {
   const write = usePlanWrite();
   const [open, setOpen] = useState(defaultOpen);
   const [newStep, setNewStep] = useState('');
@@ -136,7 +138,7 @@ function ProjectBlock({ p, steps, today, color, defaultOpen }: { p: PlanProject;
   };
   const addStep = () => {
     if (!newStep.trim()) return;
-    write.mutate({ op: 'insert', table: 'plan_steps', rows: [{ project_id: p.id, title: newStep.trim(), offset_days: newDate ? daysBetween(p.target_date, newDate) : 0 }] }, { onSuccess: () => (setNewStep(''), setNewDate('')) });
+    write.mutate({ op: 'insert', table: 'plan_steps', rows: [{ project_id: p.id, title: newStep.trim(), offset_days: newDate ? daysBetween(p.target_date, newDate) : 0, ...(person ? { people: [person] } : {}) }] }, { onSuccess: () => (setNewStep(''), setNewDate('')) });
   };
 
   return (
@@ -146,6 +148,7 @@ function ProjectBlock({ p, steps, today, color, defaultOpen }: { p: PlanProject;
         <span className="min-w-0 flex-1">
           <span className="flex items-baseline gap-2">
             <span className="truncate text-[16px] font-semibold">{p.title}</span>
+            <PersonDots ids={p.people} people={people} size={18} />
             <span className="shrink-0 text-[12.5px] text-muted-foreground">
               {tpl?.target ?? 'Date cible'} {shortDate(p.target_date)} · {countdown(left)}
             </span>
@@ -164,7 +167,7 @@ function ProjectBlock({ p, steps, today, color, defaultOpen }: { p: PlanProject;
         <div className="mb-3 ml-4 border-l pl-4">
           <div className="divide-y">
             {sorted.map((s) => (
-              <StepRow key={s.id} p={p} s={s} today={today} color={color} />
+              <StepRow key={s.id} p={p} s={s} today={today} color={color} people={people} />
             ))}
           </div>
           <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -174,6 +177,12 @@ function ProjectBlock({ p, steps, today, color, defaultOpen }: { p: PlanProject;
               Ajouter
             </Button>
           </div>
+          {people.length > 0 && (
+            <div className="mt-3 flex flex-wrap items-center gap-2 text-[12.5px] text-muted-foreground">
+              Responsables
+              <PeoplePicker value={peopleOf(p)} onChange={(ids) => write.mutate({ op: 'update', table: 'plan_projects', id: p.id, patch: { people: ids } })} people={people} />
+            </div>
+          )}
           <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-[12.5px] text-muted-foreground">
             <label className="flex items-center gap-2">
               Déplacer le jour J
@@ -195,7 +204,7 @@ function ProjectBlock({ p, steps, today, color, defaultOpen }: { p: PlanProject;
 
 // ---------- Nouveau projet ----------
 
-function NewProjectDialog({ open, onClose, today }: { open: boolean; onClose: () => void; today: string }) {
+function NewProjectDialog({ open, onClose, today, person }: { open: boolean; onClose: () => void; today: string; person: string | null }) {
   const write = usePlanWrite();
   const [tplKey, setTplKey] = useState<string>('sortie');
   const [title, setTitle] = useState('');
@@ -204,7 +213,7 @@ function NewProjectDialog({ open, onClose, today }: { open: boolean; onClose: ()
 
   const create = async () => {
     if (!title.trim() || !date) return toast.error('Un nom et une date cible');
-    const [proj] = await write.mutateAsync({ op: 'insert', table: 'plan_projects', rows: [{ title: title.trim(), template: tpl?.key ?? null, target_date: date }] });
+    const [proj] = await write.mutateAsync({ op: 'insert', table: 'plan_projects', rows: [{ title: title.trim(), template: tpl?.key ?? null, target_date: date, ...(person ? { people: [person] } : {}) }] });
     if (proj && tpl?.steps.length) await write.mutateAsync({ op: 'insert', table: 'plan_steps', rows: tpl.steps.map((s) => ({ project_id: proj.id, title: s.title, phase: s.phase, offset_days: s.offset })) });
     const first = tpl?.steps[0] ? addDays(date, tpl.steps[0].offset) : null;
     toast.success(first && first < today ? `Projet créé : certaines étapes sont déjà en retard (dès le ${shortDate(first)})` : 'Projet créé');
@@ -261,7 +270,8 @@ function NewProjectDialog({ open, onClose, today }: { open: boolean; onClose: ()
   );
 }
 
-export function RoadmapSection({ plan, today }: { plan: PlanData; today: string }) {
+export function RoadmapSection({ plan, today, person }: { plan: PlanData; today: string; person: string | null }) {
+  const people = plan.peopleReady ? plan.people : [];
   const [creating, setCreating] = useState(false);
   const projects = plan.projects;
   const colorOf = (id: string) => PROJECT_COLORS[Math.max(0, projects.findIndex((p) => p.id === id)) % PROJECT_COLORS.length];
@@ -279,7 +289,11 @@ export function RoadmapSection({ plan, today }: { plan: PlanData; today: string 
           <Plus className="h-4 w-4" /> Projet
         </Button>
       </div>
-      {projects.length === 0 ? (
+      {projects.length === 0 && person ? (
+        <p className="border-y py-4 text-[14px] text-muted-foreground">
+          Aucune étape ni aucun projet pour {people.find((x) => x.id === person)?.name}. Survole une étape pour l’attribuer, ou choisis les responsables d’un projet.
+        </p>
+      ) : projects.length === 0 ? (
         <EmptyState
           icon={Flag}
           title="Planifie à rebours"
@@ -291,12 +305,12 @@ export function RoadmapSection({ plan, today }: { plan: PlanData; today: string 
           <Timeline projects={projects} steps={plan.steps} today={today} colorOf={colorOf} />
           <div className="mt-2 divide-y border-y">
             {projects.map((p) => (
-              <ProjectBlock key={p.id} p={p} steps={plan.steps.filter((s) => s.project_id === p.id)} today={today} color={colorOf(p.id)} defaultOpen={p.id === nextId} />
+              <ProjectBlock key={p.id} p={p} steps={plan.steps.filter((s) => s.project_id === p.id)} today={today} color={colorOf(p.id)} defaultOpen={p.id === nextId || !!person} people={people} person={person} />
             ))}
           </div>
         </>
       )}
-      <NewProjectDialog open={creating} onClose={() => setCreating(false)} today={today} />
+      <NewProjectDialog open={creating} onClose={() => setCreating(false)} today={today} person={person} />
     </section>
   );
 }

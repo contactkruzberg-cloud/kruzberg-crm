@@ -4,13 +4,16 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { useSupabase } from './use-supabase';
 import { SAVE_META } from '@/lib/save-status';
-import type { PlanGoal, PlanProject, PlanReading, PlanStep } from '@/lib/plan/model';
+import type { PlanGoal, PlanPerson, PlanProject, PlanReading, PlanStep } from '@/lib/plan/model';
 
 export interface PlanData {
   goals: PlanGoal[];
   readings: PlanReading[];
   projects: PlanProject[];
   steps: PlanStep[];
+  people: PlanPerson[];
+  /** Migration 022 (the team) not run yet: no people, no assignment. */
+  peopleReady: boolean;
 }
 
 /** Migration 021 not run yet. */
@@ -20,7 +23,7 @@ export const isPlanSetupError = (e: unknown) => {
 };
 
 const KEY = ['plan'];
-type Table = 'plan_goals' | 'plan_readings' | 'plan_projects' | 'plan_steps';
+type Table = 'plan_goals' | 'plan_readings' | 'plan_projects' | 'plan_steps' | 'plan_people';
 type Row = Record<string, unknown>;
 
 export function usePlan() {
@@ -34,6 +37,8 @@ export function usePlan() {
         supabase.from('plan_projects').select('*').is('archived_at', null).order('target_date'),
         supabase.from('plan_steps').select('*').order('offset_days'),
       ]);
+      // The team (migration 022): optional, the page works without it.
+      const pp = await supabase.from('plan_people').select('*').order('sort').order('created_at');
       const err = g.error ?? r.error ?? p.error ?? s.error;
       if (err) throw new Error(err.message);
       const num = <T extends Row>(rows: T[], keys: string[]) => rows.map((x) => ({ ...x, ...Object.fromEntries(keys.map((k) => [k, Number(x[k])])) }));
@@ -42,6 +47,8 @@ export function usePlan() {
         readings: num(r.data ?? [], ['value']) as PlanReading[],
         projects: (p.data ?? []) as PlanProject[],
         steps: (s.data ?? []) as PlanStep[],
+        people: pp.error ? [] : ((pp.data ?? []) as PlanPerson[]),
+        peopleReady: !pp.error,
       };
     },
     retry: (n, e) => !isPlanSetupError(e) && n < 2,
@@ -78,7 +85,7 @@ export function usePlanWrite() {
       await qc.cancelQueries({ queryKey: KEY });
       const prev = qc.getQueryData<PlanData>(KEY);
       if (prev) {
-        const key = ({ plan_goals: 'goals', plan_readings: 'readings', plan_projects: 'projects', plan_steps: 'steps' } as const)[o.table];
+        const key = ({ plan_goals: 'goals', plan_readings: 'readings', plan_projects: 'projects', plan_steps: 'steps', plan_people: 'people' } as const)[o.table];
         const list = prev[key] as unknown as Row[];
         const next = o.op === 'update' ? list.map((x) => (x.id === o.id ? { ...x, ...o.patch } : x)) : list.filter((x) => x.id !== o.id);
         qc.setQueryData(KEY, { ...prev, [key]: next });
@@ -87,7 +94,14 @@ export function usePlanWrite() {
     },
     onError: (e, _o, ctx) => {
       if (ctx && 'prev' in ctx && ctx.prev) qc.setQueryData(KEY, ctx.prev);
-      toast.error(isPlanSetupError(e) ? 'Lance la migration 021 dans Supabase pour activer le plan de route.' : 'Échec de l’enregistrement');
+      const m = String((e as Error)?.message ?? e);
+      toast.error(
+        /plan_people|people/.test(m) && /does not exist|could not find|schema cache|column/i.test(m)
+          ? 'Lance la migration 022 dans Supabase pour activer l’équipe.'
+          : isPlanSetupError(e)
+            ? 'Lance la migration 021 dans Supabase pour activer les objectifs.'
+            : 'Échec de l’enregistrement',
+      );
     },
     onSettled: () => qc.invalidateQueries({ queryKey: KEY }),
   });

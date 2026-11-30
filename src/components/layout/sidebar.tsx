@@ -49,7 +49,7 @@ export const NAV_GROUPS: { title: string | null; items: { href: string; label: s
     ],
   },
   { title: 'Concerts', items: [{ href: '/tours', label: 'Tournées', icon: Route }] },
-  { title: 'Projet', items: [{ href: '/plan', label: 'Plan de route', icon: Compass }] },
+  { title: 'Projet', items: [{ href: '/objectifs', label: 'Objectifs', icon: Compass }] },
   {
     title: 'Outils',
     items: [

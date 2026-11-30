@@ -25,7 +25,7 @@ export const CAL_KINDS: { key: CalKind; label: string; dot: string }[] = [
   { key: 'tour', label: 'Tournées', dot: 'hsl(var(--primary))' },
   { key: 'deadline', label: 'Clôtures de candidature', dot: 'hsl(var(--stage-refuse))' },
   { key: 'opening', label: 'Ouvertures de candidature', dot: 'hsl(var(--stage-a-contacter))' },
-  { key: 'plan', label: 'Plan de route', dot: 'hsl(280 60% 55%)' },
+  { key: 'plan', label: 'Objectifs', dot: 'hsl(280 60% 55%)' },
 ];
 
 export interface CalPlan {
@@ -124,13 +124,13 @@ export function buildEvents(
   if (plan) {
     const live = plan.projects.filter((p) => !p.archived_at);
     const byId = new Map(live.map((p) => [p.id, p]));
-    for (const p of live) out.push({ id: `plan-${p.id}`, date: p.target_date.slice(0, 10), kind: 'plan', title: p.title, sub: 'jour J', href: '/plan' });
+    for (const p of live) out.push({ id: `plan-${p.id}`, date: p.target_date.slice(0, 10), kind: 'plan', title: p.title, sub: 'jour J', href: '/objectifs' });
     for (const st of plan.steps) {
       const p = byId.get(st.project_id);
       if (!p || st.done_at || st.offset_days === 0) continue;
       const d = new Date(`${p.target_date.slice(0, 10)}T12:00:00Z`);
       d.setUTCDate(d.getUTCDate() + st.offset_days);
-      out.push({ id: `step-${st.id}`, date: d.toISOString().slice(0, 10), kind: 'plan', title: st.title, sub: p.title, href: '/plan' });
+      out.push({ id: `step-${st.id}`, date: d.toISOString().slice(0, 10), kind: 'plan', title: st.title, sub: p.title, href: '/objectifs' });
     }
   }
 

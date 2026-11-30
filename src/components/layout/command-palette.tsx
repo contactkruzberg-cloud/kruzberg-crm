@@ -42,7 +42,7 @@ const PAGES = [
   { name: 'Pipeline', href: '/pipeline', icon: Kanban },
   { name: 'Lieux & Contacts', href: '/venues', icon: Building2 },
   { name: 'Tournées', href: '/tours', icon: Route },
-  { name: 'Plan de route (objectifs, KPI, rétroplanning)', href: '/plan', icon: Compass },
+  { name: 'Objectifs (KPI, rétroplanning, équipe)', href: '/objectifs', icon: Compass },
   { name: 'Templates', href: '/templates', icon: Mail },
   { name: 'Analytics', href: '/analytics', icon: BarChart3 },
 ];

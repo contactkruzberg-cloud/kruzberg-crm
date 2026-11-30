@@ -1,12 +1,16 @@
 'use client';
 
-import { useMemo } from 'react';
-import { Check, Loader2 } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { Check, Loader2, Users } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { usePersistentState } from '@/lib/persistent-state';
 import { PageHeader } from '@/components/layout/page-header';
 import { useContacts } from '@/hooks/use-contacts';
 import { useDeals } from '@/hooks/use-deals';
 import { isPlanSetupError, usePlan, usePlanWrite } from '@/hooks/use-plan';
-import { daysBetween, isoDay, upcomingSteps, type CrmData } from '@/lib/plan/model';
+import { daysBetween, isoDay, peopleOf, upcomingSteps, type CrmData } from '@/lib/plan/model';
+import type { PlanData } from '@/hooks/use-plan';
+import { PeopleFilter, PersonDots, TeamDialog } from './people';
 import { cn } from '@/lib/utils';
 import { GoalsSection } from './goals';
 import { RoadmapSection } from './roadmap';
@@ -14,7 +18,7 @@ import { RoadmapSection } from './roadmap';
 const when = (n: number) => (n < 0 ? `${-n} j de retard` : n === 0 ? 'aujourd’hui' : n === 1 ? 'demain' : `dans ${n} j`);
 
 /** Late steps and the next two weeks, across every project. */
-function NextSteps({ data, today }: { data: NonNullable<ReturnType<typeof usePlan>['data']>; today: string }) {
+function NextSteps({ data, today }: { data: PlanData; today: string }) {
   const write = usePlanWrite();
   const rows = upcomingSteps(data.projects, data.steps, today, 14);
   if (!rows.length) return null;
@@ -38,6 +42,7 @@ function NextSteps({ data, today }: { data: NonNullable<ReturnType<typeof usePla
                 <span className="block truncate text-[14.5px]">{step.title}</span>
                 <span className="block truncate text-[12.5px] text-muted-foreground">{project.title}</span>
               </span>
+              <PersonDots ids={peopleOf(step).length ? peopleOf(step) : peopleOf(project)} people={data.people} size={20} />
               <span className={cn('shrink-0 text-[12.5px] tabular-nums', n < 0 ? 'font-medium text-[hsl(var(--status-urgent))]' : n <= 2 ? 'font-medium text-[hsl(var(--status-warning))]' : 'text-muted-foreground')}>{when(n)}</span>
             </div>
           );
@@ -53,13 +58,48 @@ export function PlanView() {
   const { data: contacts } = useContacts();
   const today = isoDay(new Date());
   const crm = useMemo<CrmData>(() => ({ deals: deals ?? [], contacts: contacts ?? [] }), [deals, contacts]);
+  const [who, setWho] = usePersistentState<string | null>('objectifs:who', null);
+  const [teamOpen, setTeamOpen] = useState(false);
+  const data = plan.data;
+  const person = who && data?.people.some((p) => p.id === who) ? who : null;
+
+  // What each person carries: their goals, the steps given to them and the projects they lead.
+  const counts = useMemo(() => {
+    const m = new Map<string, number>();
+    if (!data) return m;
+    for (const x of [...data.goals, ...data.steps.filter((s) => !s.done_at)]) for (const id of peopleOf(x)) m.set(id, (m.get(id) ?? 0) + 1);
+    return m;
+  }, [data]);
+  const view = useMemo<PlanData | undefined>(() => {
+    if (!data || !person) return data;
+    const leads = new Set(data.projects.filter((p) => peopleOf(p).includes(person)).map((p) => p.id));
+    const steps = data.steps.filter((s) => peopleOf(s).includes(person) || leads.has(s.project_id));
+    const projectIds = new Set([...leads, ...steps.map((s) => s.project_id)]);
+    return { ...data, goals: data.goals.filter((g) => peopleOf(g).includes(person)), steps, projects: data.projects.filter((p) => projectIds.has(p.id)) };
+  }, [data, person]);
 
   return (
     <div className="mx-auto max-w-4xl space-y-10 pb-16">
-      <PageHeader title="Plan de route" description="Le cap de la saison : objectifs chiffrés et projets planifiés à rebours." />
+      <PageHeader
+        title="Objectifs"
+        description="Le cap de la saison : qui fait quoi, les chiffres à atteindre et les projets planifiés à rebours."
+        actions={
+          data?.peopleReady ? (
+            <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setTeamOpen(true)}>
+              <Users className="h-4 w-4" /> L’équipe
+            </Button>
+          ) : undefined
+        }
+      />
+      {data && !data.peopleReady && (
+        <p className="-mt-6 rounded-lg bg-secondary px-3 py-2 text-[13px] text-muted-foreground">
+          Pour attribuer les objectifs à Théo, Thomas, Greg et Lou : exécute <code className="rounded bg-background px-1">supabase/migrations/022_plan_people.sql</code> dans Supabase → SQL Editor.
+        </p>
+      )}
+      {data?.peopleReady && data.people.length > 0 && <PeopleFilter people={data.people} value={person} onChange={setWho} counts={counts} />}
       {isPlanSetupError(plan.error) ? (
         <div className="rounded-xl border border-dashed p-6 text-[14px]">
-          <p className="font-medium">Une dernière étape pour activer le plan de route</p>
+          <p className="font-medium">Une dernière étape pour activer les objectifs</p>
           <p className="mt-1 text-muted-foreground">
             Exécute le fichier <code className="rounded bg-secondary px-1">supabase/migrations/021_contact_kind_and_plan.sql</code> dans Supabase → SQL Editor, puis recharge la page.
           </p>
@@ -70,11 +110,12 @@ export function PlanView() {
         </div>
       ) : (
         <>
-          <NextSteps data={plan.data} today={today} />
-          <GoalsSection plan={plan.data} crm={crm} today={today} />
-          <RoadmapSection plan={plan.data} today={today} />
+          <NextSteps data={view!} today={today} />
+          <GoalsSection plan={view!} crm={crm} today={today} person={person} />
+          <RoadmapSection plan={view!} today={today} person={person} />
         </>
       )}
+      {data && <TeamDialog open={teamOpen} onClose={() => setTeamOpen(false)} people={data.people} />}
     </div>
   );
 }

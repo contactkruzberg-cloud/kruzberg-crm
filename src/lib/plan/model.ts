@@ -1,9 +1,23 @@
-// Plan de route d'un projet émergent en musiques actuelles : des objectifs
+// Objectifs d'un projet émergent en musiques actuelles : des objectifs
 // chiffrés (avec le rythme à tenir) et des projets en rétroplanning (étapes
 // placées à J-x d'une date cible). Pur : pas de React, pas de Supabase.
 
+export interface PlanPerson {
+  id: string;
+  name: string;
+  color: string;
+  sort: number;
+}
+
+/** Colours offered for a new person (Apple system palette). */
+export const PERSON_COLORS = ['#0A84FF', '#FF9F0A', '#30D158', '#FF375F', '#BF5AF2', '#64D2FF', '#FFD60A', '#AC8E68', '#5E5CE6', '#FF453A'];
+
+/** Who carries a goal or a step (ids of plan_people). */
+export const peopleOf = (x: { people?: string[] | null }) => x.people ?? [];
+
 export interface PlanGoal {
   id: string;
+  people?: string[];
   axis: string;
   title: string;
   metric: string;
@@ -24,6 +38,7 @@ export interface PlanReading {
 }
 export interface PlanProject {
   id: string;
+  people?: string[];
   title: string;
   template: string | null;
   target_date: string;
@@ -33,6 +48,7 @@ export interface PlanProject {
 }
 export interface PlanStep {
   id: string;
+  people?: string[];
   project_id: string;
   title: string;
   phase: string | null;

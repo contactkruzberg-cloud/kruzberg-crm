@@ -98,7 +98,7 @@ function useTodayRows() {
       const today = isoDay(new Date());
       for (const { step, project, date } of upcomingSteps(plan.projects, plan.steps, today, 3)) {
         const n = daysUntil(date);
-        rows.push({ key: `step-${step.id}`, level: n < 0 ? 'late' : n === 0 ? 'today' : 'soon', title: step.title, detail: project.title, meta: inDays(n), href: '/plan' });
+        rows.push({ key: `step-${step.id}`, level: n < 0 ? 'late' : n === 0 ? 'today' : 'soon', title: step.title, detail: project.title, meta: inDays(n), href: '/objectifs' });
       }
     }
 

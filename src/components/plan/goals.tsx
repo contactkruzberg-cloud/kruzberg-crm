@@ -25,8 +25,10 @@ import {
   type GoalPreset,
   type PaceState,
   type PlanGoal,
+  type PlanPerson,
   type PlanReading,
 } from '@/lib/plan/model';
+import { PeoplePicker, PersonDots } from './people';
 import { cn, formatDate } from '@/lib/utils';
 
 const STATE_COLOR: Record<PaceState, string> = {
@@ -65,7 +67,7 @@ function Sparkline({ points }: { points: number[] }) {
   );
 }
 
-function GoalRow({ g, value, today, onOpen }: { g: PlanGoal; value: number; today: string; onOpen: () => void }) {
+function GoalRow({ g, value, today, onOpen, people }: { g: PlanGoal; value: number; today: string; onOpen: () => void; people: PlanPerson[] }) {
   const p = pace(g, value, today);
   const axis = axisInfo(g.axis);
   return (
@@ -74,6 +76,7 @@ function GoalRow({ g, value, today, onOpen }: { g: PlanGoal; value: number; toda
         <span className="flex items-center gap-2">
           <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: axis.color }} />
           <span className="truncate text-[14.5px] font-medium">{g.title}</span>
+          <PersonDots ids={g.people} people={people} size={18} />
         </span>
         <span className="mt-0.5 block truncate pl-4 text-[12.5px] text-muted-foreground">
           {nextMove(g, value, today)}
@@ -99,7 +102,7 @@ function GoalRow({ g, value, today, onOpen }: { g: PlanGoal; value: number; toda
   );
 }
 
-export function GoalsSection({ plan, crm, today }: { plan: PlanData; crm: CrmData; today: string }) {
+export function GoalsSection({ plan, crm, today, person }: { plan: PlanData; crm: CrmData; today: string; person: string | null }) {
   const [open, setOpen] = useState<PlanGoal | 'new' | null>(null);
   const values = useMemo(() => new Map(plan.goals.map((g) => [g.id, currentValue(g, plan.readings, crm, today)])), [plan, crm, today]);
   const byAxis = AXES.map((a) => ({ axis: a, goals: plan.goals.filter((g) => g.axis === a.key) })).filter((x) => x.goals.length);
@@ -109,7 +112,7 @@ export function GoalsSection({ plan, crm, today }: { plan: PlanData; crm: CrmDat
     <section>
       <div className="mb-2 flex items-end justify-between gap-3">
         <div>
-          <h2 className="text-[19px] font-semibold">Objectifs</h2>
+          <h2 className="text-[19px] font-semibold">Chiffres à atteindre</h2>
           {plan.goals.length > 0 && (
             <p className="text-[12.5px] text-muted-foreground">
               {behind ? `${behind} en retard sur le rythme · ` : 'Tout est dans le rythme · '}
@@ -121,7 +124,11 @@ export function GoalsSection({ plan, crm, today }: { plan: PlanData; crm: CrmDat
           <Plus className="h-4 w-4" /> Objectif
         </Button>
       </div>
-      {plan.goals.length === 0 ? (
+      {plan.goals.length === 0 && person ? (
+        <p className="border-y py-4 text-[14px] text-muted-foreground">
+          Aucun objectif attribué à {plan.people.find((p) => p.id === person)?.name}. Ouvre un objectif pour choisir qui s’en occupe.
+        </p>
+      ) : plan.goals.length === 0 ? (
         <EmptyState
           icon={Target}
           title="Fixe le cap de la saison"
@@ -135,7 +142,7 @@ export function GoalsSection({ plan, crm, today }: { plan: PlanData; crm: CrmDat
               <p className="px-1 pb-1 text-[12px] font-semibold uppercase tracking-wide text-muted-foreground">{axis.label}</p>
               <div className="divide-y border-y">
                 {goals.map((g) => (
-                  <GoalRow key={g.id} g={g} value={values.get(g.id) ?? 0} today={today} onOpen={() => setOpen(g)} />
+                  <GoalRow key={g.id} g={g} value={values.get(g.id) ?? 0} today={today} onOpen={() => setOpen(g)} people={plan.people} />
                 ))}
               </div>
             </div>
@@ -150,6 +157,8 @@ export function GoalsSection({ plan, crm, today }: { plan: PlanData; crm: CrmDat
         value={open && open !== 'new' ? values.get(open.id) ?? 0 : 0}
         crm={crm}
         today={today}
+        people={plan.peopleReady ? plan.people : []}
+        defaultPeople={person ? [person] : []}
       />
     </section>
   );
@@ -170,7 +179,11 @@ function GoalDialog({
   value,
   crm,
   today,
+  people,
+  defaultPeople,
 }: {
+  people: PlanPerson[];
+  defaultPeople: string[];
   goal: PlanGoal | null;
   open: boolean;
   onClose: () => void;
@@ -198,8 +211,8 @@ function GoalDialog({
     const { start, end } = defaultPeriod(today);
     setDraft(
       p
-        ? { title: p.title, axis: p.axis, metric: p.metric, unit: p.unit, target: p.target, baseline: 0, start_date: start, deadline: end }
-        : { title: '', axis: 'live', metric: 'manual', unit: '', target: 10, baseline: 0, start_date: start, deadline: end },
+        ? { title: p.title, axis: p.axis, metric: p.metric, unit: p.unit, target: p.target, baseline: 0, start_date: start, deadline: end, people: defaultPeople }
+        : { title: '', axis: 'live', metric: 'manual', unit: '', target: 10, baseline: 0, start_date: start, deadline: end, people: defaultPeople },
     );
   };
 
@@ -219,6 +232,8 @@ function GoalDialog({
       start_date: draft.start_date || null,
       deadline: draft.deadline || null,
       notes: draft.notes?.trim() || null,
+      // Only once the team exists (migration 022): the column is missing before.
+      ...(people.length ? { people: draft.people ?? [] } : {}),
       updated_at: new Date().toISOString(),
     };
     if (goal) write.mutate({ op: 'update', table: 'plan_goals', id: goal.id, patch: row }, { onSuccess: onClose });
@@ -261,6 +276,12 @@ function GoalDialog({
               <Label>Objectif</Label>
               <Input value={draft.title ?? ''} onChange={(e) => set({ title: e.target.value })} placeholder="Ex. Jouer 20 dates" autoFocus={!goal} />
             </div>
+            {people.length > 0 && (
+              <div className="space-y-1.5">
+                <Label>Qui s’en occupe</Label>
+                <PeoplePicker value={draft.people ?? []} onChange={(ids) => set({ people: ids })} people={people} />
+              </div>
+            )}
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <Label>Axe</Label>

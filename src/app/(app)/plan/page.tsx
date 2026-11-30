@@ -1,6 +1,6 @@
-import { PlanView } from '@/components/plan/plan-view';
+import { redirect } from 'next/navigation';
 
-// Plan de route : objectifs et KPI de la saison, rétroplanning des projets.
-export default function PlanPage() {
-  return <PlanView />;
+// Ancienne adresse (« Plan de route ») : la page s'appelle maintenant Objectifs.
+export default function PlanRedirect() {
+  redirect('/objectifs');
 }
