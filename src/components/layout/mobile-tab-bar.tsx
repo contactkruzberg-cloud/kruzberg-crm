@@ -8,7 +8,7 @@ import { cn } from '@/lib/utils';
 import { useNavBadges } from './use-nav-badges';
 
 const TABS = [
-  { href: '/', label: 'Accueil', icon: LayoutDashboard },
+  { href: '/', label: 'Dashboard', icon: LayoutDashboard },
   { href: '/messages', label: 'Messages', icon: MessageCircle },
   { href: '/relances', label: 'Relances', icon: Send },
   { href: '/pipeline', label: 'Pipeline', icon: Kanban },

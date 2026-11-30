@@ -11,7 +11,6 @@ import {
   Route,
   Building2,
   Mail,
-  BarChart3,
   Moon,
   Sun,
   LogOut,
@@ -34,7 +33,7 @@ export const NAV_GROUPS: { title: string | null; items: { href: string; label: s
   {
     title: null,
     items: [
-      { href: '/', label: 'Aujourd’hui', icon: LayoutDashboard },
+      { href: '/', label: 'Dashboard', icon: LayoutDashboard },
       { href: '/messages', label: 'Messages', icon: MessageCircle },
       { href: '/relances', label: 'Relances', icon: Send },
       { href: '/calendrier', label: 'Calendrier', icon: CalendarDays },
@@ -54,7 +53,6 @@ export const NAV_GROUPS: { title: string | null; items: { href: string; label: s
     title: 'Outils',
     items: [
       { href: '/templates', label: 'Templates', icon: Mail },
-      { href: '/analytics', label: 'Analytics', icon: BarChart3 },
     ],
   },
 ];

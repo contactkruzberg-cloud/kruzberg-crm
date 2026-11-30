@@ -33,7 +33,7 @@ import { usePipelineFilters } from '@/components/pipeline/pipeline-filters';
 import type { CreateIntent } from '@/stores/app-store';
 
 const PAGES = [
-  { name: 'Aujourd’hui (accueil)', href: '/', icon: LayoutDashboard },
+  { name: 'Dashboard (accueil, à faire, statistiques)', href: '/', icon: LayoutDashboard },
   { name: 'Messages (mails de booking@)', href: '/messages', icon: MessageCircle },
   { name: 'File de relances', href: '/relances', icon: Send },
   { name: 'Calendrier (concerts, tournées, candidatures)', href: '/calendrier', icon: CalendarDays },
@@ -44,7 +44,7 @@ const PAGES = [
   { name: 'Tournées', href: '/tours', icon: Route },
   { name: 'Objectifs (KPI, rétroplanning, équipe)', href: '/objectifs', icon: Compass },
   { name: 'Templates', href: '/templates', icon: Mail },
-  { name: 'Analytics', href: '/analytics', icon: BarChart3 },
+  { name: 'Statistiques (Dashboard)', href: '/#statistiques', icon: BarChart3 },
 ];
 
 export function CommandPalette() {
