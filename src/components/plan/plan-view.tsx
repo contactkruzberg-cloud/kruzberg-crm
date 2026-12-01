@@ -112,7 +112,7 @@ export function PlanView() {
         <>
           <NextSteps data={view!} today={today} />
           <GoalsSection plan={view!} crm={crm} today={today} person={person} />
-          <RoadmapSection plan={view!} today={today} person={person} />
+          <RoadmapSection plan={view!} all={data!} today={today} person={person} />
         </>
       )}
       {data && <TeamDialog open={teamOpen} onClose={() => setTeamOpen(false)} people={data.people} />}

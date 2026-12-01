@@ -11,68 +11,15 @@ import { Label } from '@/components/ui/label';
 import { usePlanWrite, type PlanData } from '@/hooks/use-plan';
 import { TEMPLATES, addDays, daysBetween, jLabel, peopleOf, stepDate, templateInfo, type PlanPerson, type PlanProject, type PlanStep } from '@/lib/plan/model';
 import { AssignMenu, PeoplePicker, PersonDots } from './people';
+import { SeasonAlerts, SeasonTimeline, Workload } from './season';
+import { useDeals } from '@/hooks/use-deals';
+import { buildEvents } from '@/lib/calendar/events';
+import { collisions, workload } from '@/lib/plan/timeline';
 import { cn } from '@/lib/utils';
 
 const PROJECT_COLORS = ['hsl(211 100% 50%)', 'hsl(340 80% 55%)', 'hsl(28 100% 50%)', 'hsl(250 70% 60%)', 'hsl(175 70% 38%)', 'hsl(140 55% 40%)'];
 const shortDate = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
-const nextMonth = (m: string) => (m.slice(5, 7) === '12' ? `${Number(m.slice(0, 4)) + 1}-01-01` : `${m.slice(0, 5)}${String(Number(m.slice(5, 7)) + 1).padStart(2, '0')}-01`);
 const countdown = (n: number) => (n === 0 ? 'aujourd’hui' : n > 0 ? `dans ${n} j` : `il y a ${-n} j`);
-
-// ---------- Frise : tous les projets sur les mois qui viennent ----------
-
-function Timeline({ projects, steps, today, colorOf }: { projects: PlanProject[]; steps: PlanStep[]; today: string; colorOf: (id: string) => string }) {
-  const range = useMemo(() => {
-    const dates = projects.flatMap((p) => [p.target_date, ...steps.filter((s) => s.project_id === p.id).map((s) => stepDate(p, s))]);
-    const min = [today, ...dates].sort()[0];
-    const max = [addDays(today, 90), ...dates].sort().at(-1)!;
-    const start = `${min.slice(0, 7)}-01`;
-    const end = nextMonth(`${max.slice(0, 7)}-01`);
-    const months: string[] = [];
-    for (let m = start; m < end; m = nextMonth(m)) months.push(m);
-    return { start, total: daysBetween(start, end), months };
-  }, [projects, steps, today]);
-  const x = (iso: string) => `${(daysBetween(range.start, iso) / range.total) * 100}%`;
-
-  return (
-    <div className="overflow-x-auto">
-      <div className="relative" style={{ minWidth: Math.max(560, range.months.length * 70) }}>
-        <div className="flex border-b text-[11.5px] text-muted-foreground">
-          {range.months.map((m) => (
-            <div key={m} className="border-l pl-1.5 pb-1 first:border-l-0" style={{ width: `${(daysBetween(m, nextMonth(m)) / range.total) * 100}%` }}>
-              {new Date(`${m}T12:00:00`).toLocaleDateString('fr-FR', { month: 'short', ...(m.slice(5, 7) === '01' ? { year: '2-digit' } : {}) })}
-            </div>
-          ))}
-        </div>
-        <div className="relative space-y-1 py-2">
-          <div className="pointer-events-none absolute inset-y-0 z-10 w-px bg-[hsl(var(--status-urgent))]" style={{ left: x(today) }} title="Aujourd’hui" />
-          {projects.map((p) => {
-            const mine = steps.filter((s) => s.project_id === p.id);
-            const first = [p.target_date, ...mine.map((s) => stepDate(p, s))].sort()[0];
-            const last = [p.target_date, ...mine.map((s) => stepDate(p, s))].sort().at(-1)!;
-            const color = colorOf(p.id);
-            return (
-              <div key={p.id} className="relative h-7">
-                <div className="absolute top-1/2 h-1 -translate-y-1/2 rounded-full opacity-25" style={{ left: x(first), width: `calc(${x(last)} - ${x(first)})`, background: color }} />
-                {mine.map((s) => (
-                  <span
-                    key={s.id}
-                    title={`${jLabel(s.offset_days)} · ${shortDate(stepDate(p, s))} · ${s.title}`}
-                    className="absolute top-1/2 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full border-2"
-                    style={{ left: x(stepDate(p, s)), borderColor: color, background: s.done_at ? color : 'hsl(var(--background))' }}
-                  />
-                ))}
-                <span className="absolute top-1/2 flex -translate-y-1/2 items-center gap-1 whitespace-nowrap text-[12px] font-medium" style={{ left: `calc(${x(p.target_date)} - 6px)` }}>
-                  <Flag className="h-3.5 w-3.5" style={{ color }} fill={color} />
-                  {p.title}
-                </span>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-    </div>
-  );
-}
 
 // ---------- Un projet et ses étapes ----------
 
@@ -142,7 +89,7 @@ function ProjectBlock({ p, steps, today, color, defaultOpen, people, person }: {
   };
 
   return (
-    <div className="py-1">
+    <div id={`projet-${p.id}`} className="scroll-mt-4 py-1">
       <button type="button" onClick={() => setOpen(!open)} className="flex w-full items-center gap-3 py-3 text-left">
         <span className="h-9 w-1 shrink-0 rounded-full" style={{ background: color }} />
         <span className="min-w-0 flex-1">
@@ -270,8 +217,14 @@ function NewProjectDialog({ open, onClose, today, person }: { open: boolean; onC
   );
 }
 
-export function RoadmapSection({ plan, today, person }: { plan: PlanData; today: string; person: string | null }) {
-  const people = plan.peopleReady ? plan.people : [];
+export function RoadmapSection({ plan, all, today, person }: { plan: PlanData; all: PlanData; today: string; person: string | null }) {
+  const people = useMemo(() => (plan.peopleReady ? plan.people : []), [plan.peopleReady, plan.people]);
+  const { data: deals } = useDeals();
+  const concerts = useMemo(() => buildEvents({ deals }).filter((e) => e.kind === 'concert'), [deals]);
+  // Collisions and workload over the whole team, whatever the filter.
+  const season = useMemo(() => ({ projects: all.projects, steps: all.steps, people, concerts: concerts.map((c) => c.date) }), [all, people, concerts]);
+  const alerts = useMemo(() => collisions(season, today).filter((a) => !person || a.kind !== 'overload' || a.person === person), [season, today, person]);
+  const load = useMemo(() => workload(season, today), [season, today]);
   const [creating, setCreating] = useState(false);
   const projects = plan.projects;
   const colorOf = (id: string) => PROJECT_COLORS[Math.max(0, projects.findIndex((p) => p.id === id)) % PROJECT_COLORS.length];
@@ -302,8 +255,10 @@ export function RoadmapSection({ plan, today, person }: { plan: PlanData; today:
         />
       ) : (
         <>
-          <Timeline projects={projects} steps={plan.steps} today={today} colorOf={colorOf} />
-          <div className="mt-2 divide-y border-y">
+          <SeasonAlerts alerts={alerts} />
+          <SeasonTimeline projects={projects} steps={plan.steps} people={people} today={today} colorOf={colorOf} concerts={concerts} alerts={alerts} />
+          {people.length > 0 && <Workload weeks={load.weeks} rows={load.rows} people={people} today={today} person={person} />}
+          <div className="mt-6 divide-y border-y">
             {projects.map((p) => (
               <ProjectBlock key={p.id} p={p} steps={plan.steps.filter((s) => s.project_id === p.id)} today={today} color={colorOf(p.id)} defaultOpen={p.id === nextId || !!person} people={people} person={person} />
             ))}
