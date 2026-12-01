@@ -1,6 +1,8 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { toast } from 'sonner';
+import { useTasks } from '@/hooks/use-tasks';
 import { Check, Loader2, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { usePersistentState } from '@/lib/persistent-state';
@@ -8,7 +10,7 @@ import { PageHeader } from '@/components/layout/page-header';
 import { useContacts } from '@/hooks/use-contacts';
 import { useDeals } from '@/hooks/use-deals';
 import { isPlanSetupError, usePlan, usePlanWrite } from '@/hooks/use-plan';
-import { daysBetween, isoDay, peopleOf, upcomingSteps, type CrmData } from '@/lib/plan/model';
+import { autoDone, daysBetween, isoDay, peopleOf, upcomingSteps, type CrmData } from '@/lib/plan/model';
 import type { PlanData } from '@/hooks/use-plan';
 import { PeopleFilter, PersonDots, TeamDialog } from './people';
 import { cn } from '@/lib/utils';
@@ -61,6 +63,19 @@ export function PlanView() {
   const [who, setWho] = usePersistentState<string | null>('objectifs:who', null);
   const [teamOpen, setTeamOpen] = useState(false);
   const data = plan.data;
+  const { data: tasks } = useTasks();
+  const write = usePlanWrite();
+  // A date confirmed in the pipeline or a task done ticks the steps linked to it.
+  const ticked = useRef(new Set<string>());
+  useEffect(() => {
+    if (!data?.stepsDetailReady || !deals || !tasks) return;
+    for (const s of autoDone(data.steps, deals, tasks)) {
+      if (ticked.current.has(s.id)) continue;
+      ticked.current.add(s.id);
+      write.mutate({ op: 'update', table: 'plan_steps', id: s.id, patch: { done_at: new Date().toISOString(), status: null } });
+      toast.success(`« ${s.title} » cochée : ${s.deal_id && deals.some((d) => d.id === s.deal_id && ['confirme', 'termine'].includes(d.stage)) ? 'la date est confirmée' : 'la tâche est faite'}`);
+    }
+  }, [data, deals, tasks, write]);
   const person = who && data?.people.some((p) => p.id === who) ? who : null;
 
   // What each person carries: their goals, the steps given to them and the projects they lead.
@@ -94,6 +109,11 @@ export function PlanView() {
       {data && !data.peopleReady && (
         <p className="-mt-6 rounded-lg bg-secondary px-3 py-2 text-[13px] text-muted-foreground">
           Pour attribuer les objectifs à Théo, Thomas, Greg et Lou : exécute <code className="rounded bg-background px-1">supabase/migrations/022_plan_people.sql</code> dans Supabase → SQL Editor.
+        </p>
+      )}
+      {data && data.peopleReady && !data.stepsDetailReady && (
+        <p className="-mt-6 rounded-lg bg-secondary px-3 py-2 text-[13px] text-muted-foreground">
+          Pour le détail des étapes (statut, durée, dépendances, check-list, liens, rattachement au CRM) : exécute <code className="rounded bg-background px-1">supabase/migrations/023_plan_steps_detail.sql</code> dans Supabase → SQL Editor.
         </p>
       )}
       {data?.peopleReady && data.people.length > 0 && <PeopleFilter people={data.people} value={person} onChange={setWho} counts={counts} />}

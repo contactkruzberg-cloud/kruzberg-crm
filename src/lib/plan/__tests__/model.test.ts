@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { addDays, computeAuto, currentValue, pace, stepDate, upcomingSteps, type PlanGoal } from '../model';
+import { addDays, autoDone, checkProgress, computeAuto, currentValue, pace, slips, stepDate, stepEnd, upcomingSteps, type PlanGoal, type PlanStep } from '../model';
 import { contactKind, kindFromRole, roleLine } from '../../contacts/roles';
 
 const goal = (o: Partial<PlanGoal>): PlanGoal => ({
@@ -78,5 +78,42 @@ describe('contact roles', () => {
     expect(contactKind({ role: 'Contact', venue: { type: 'festival' } })).toEqual({ kind: 'organisateur', sure: false });
     expect(roleLine({ kind: 'programmateur', role: 'Programmateur' })).toBe('Programmateur·rice');
     expect(roleLine({ kind: 'direction', role: 'Directeur / Programmateur' })).toBe('Direction · Directeur / Programmateur');
+  });
+});
+
+describe('steps: dependencies and CRM ticks', () => {
+  const p = { id: 'p', title: 'Single', template: 'single', target_date: '2027-05-01', notes: null, archived_at: null, created_at: '2027-01-01' };
+  const st = (id: string, offset_days: number, o: Partial<PlanStep> = {}): PlanStep => ({ id, project_id: 'p', title: id, phase: null, offset_days, done_at: null, notes: null, ...o });
+
+  test('a late step pushes what waits for it, as far as the chain goes', () => {
+    // master due 1 Apr, still open on 10 Apr: ends 10 Apr at best.
+    const steps = [
+      st('master', -30),
+      st('distrib', -25, { depends_on: ['master'], duration_days: 3 }), // 6→9 Apr, can't start before 10 Apr: +4, ends 13 Apr
+      st('pitch', -20, { depends_on: ['distrib'] }), // 11 Apr, needs 13 Apr: +2
+      st('presse', -14, { depends_on: ['pitch'] }), // 17 Apr: room enough
+      st('free', -20),
+    ];
+    const r = slips([p], steps, '2027-04-10');
+    expect(r.steps.get('distrib')).toEqual({ days: 4, cause: 'master' });
+    expect(r.steps.get('pitch')).toEqual({ days: 2, cause: 'master' });
+    expect(r.steps.has('presse')).toBe(false);
+    expect(r.steps.has('free')).toBe(false);
+    expect(r.projects.size).toBe(0);
+  });
+
+  test('the J day threatened; done steps and loops do not push', () => {
+    const steps = [st('late', -2), st('sortie', 0, { depends_on: ['late', 'done'] }), st('done', -1, { done_at: '2027-04-01' }), st('a', 5, { depends_on: ['b'] }), st('b', 5, { depends_on: ['a'] })];
+    const r = slips([p], steps, '2027-05-03');
+    expect(r.projects.get('p')).toEqual({ days: 2, cause: 'late' });
+    expect(r.steps.has('a')).toBe(false);
+  });
+
+  test('end of a step that lasts, CRM ticks, checklist progress', () => {
+    expect(stepEnd(p, { offset_days: -21, duration_days: 20 })).toBe('2027-04-30');
+    const steps = [st('a', 0, { deal_id: 'd1' }), st('b', 0, { deal_id: 'd2' }), st('c', 0, { task_id: 't1' }), st('d', 0, { deal_id: 'd1', done_at: '2027-01-01' })];
+    expect(autoDone(steps, [{ id: 'd1', stage: 'confirme' }, { id: 'd2', stage: 'negociation' }], [{ id: 't1', completed_at: '2027-02-02' }]).map((s) => s.id)).toEqual(['a', 'c']);
+    expect(checkProgress({ checklist: [{ text: 'x', done: true }, { text: 'y', done: false }] })).toEqual({ done: 1, total: 2 });
+    expect(checkProgress({ checklist: [] })).toBeNull();
   });
 });

@@ -14,6 +14,8 @@ export interface PlanData {
   people: PlanPerson[];
   /** Migration 022 (the team) not run yet: no people, no assignment. */
   peopleReady: boolean;
+  /** Migration 023 (status, duration, dependencies… on steps) run. */
+  stepsDetailReady: boolean;
 }
 
 /** Migration 021 not run yet. */
@@ -41,6 +43,8 @@ export function usePlan() {
       const pp = await supabase.from('plan_people').select('*').order('sort').order('created_at');
       const err = g.error ?? r.error ?? p.error ?? s.error;
       if (err) throw new Error(err.message);
+      // Migration 023: a column it adds answers, or the select fails.
+      const detailReady = async () => (s.data?.length ? 'duration_days' in s.data[0] : !(await supabase.from('plan_steps').select('duration_days').limit(1)).error);
       const num = <T extends Row>(rows: T[], keys: string[]) => rows.map((x) => ({ ...x, ...Object.fromEntries(keys.map((k) => [k, Number(x[k])])) }));
       return {
         goals: num(g.data ?? [], ['baseline', 'target']) as PlanGoal[],
@@ -49,6 +53,7 @@ export function usePlan() {
         steps: (s.data ?? []) as PlanStep[],
         people: pp.error ? [] : ((pp.data ?? []) as PlanPerson[]),
         peopleReady: !pp.error,
+        stepsDetailReady: await detailReady(),
       };
     },
     retry: (n, e) => !isPlanSetupError(e) && n < 2,
@@ -96,7 +101,9 @@ export function usePlanWrite() {
       if (ctx && 'prev' in ctx && ctx.prev) qc.setQueryData(KEY, ctx.prev);
       const m = String((e as Error)?.message ?? e);
       toast.error(
-        /plan_people|people/.test(m) && /does not exist|could not find|schema cache|column/i.test(m)
+        /status|blocked_reason|duration_days|depends_on|checklist|links|deal_id|contact_id|venue_id|task_id/.test(m) && /does not exist|could not find|schema cache|column/i.test(m)
+          ? 'Lance la migration 023 dans Supabase pour activer le détail des étapes.'
+          : /plan_people|people/.test(m) && /does not exist|could not find|schema cache|column/i.test(m)
           ? 'Lance la migration 022 dans Supabase pour activer l’équipe.'
           : isPlanSetupError(e)
             ? 'Lance la migration 021 dans Supabase pour activer les objectifs.'

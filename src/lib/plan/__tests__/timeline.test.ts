@@ -69,4 +69,13 @@ describe('timeline', () => {
     expect(s.months.at(-1)).toBe('2027-09-01');
     expect(s.end).toBe('2027-10-01');
   });
+
+  test('a threatened J day and blocked steps come first', () => {
+    const projects = [proj('a', '2027-03-10', 'single')];
+    const steps = [step('a', -10, { id: 'late', title: 'Master' }), step('a', 0, { depends_on: ['late'] }), step('a', 2, { status: 'blocked', blocked_reason: 'en attente du distributeur', title: 'Pitch' })];
+    const c = collisions({ projects, steps, people, concerts: [] }, '2027-03-12');
+    expect(c.map((x) => x.kind)).toEqual(['slip', 'blocked']);
+    expect(c[0].text).toContain('« Master »');
+    expect(c[1].text).toContain('en attente du distributeur');
+  });
 });

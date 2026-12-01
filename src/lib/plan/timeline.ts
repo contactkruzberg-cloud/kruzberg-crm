@@ -1,6 +1,6 @@
 // La saison vue d'en haut : semaines, collisions entre projets et charge de
 // chaque personne. Pur : pas de React, pas de Supabase.
-import { addDays, daysBetween, isoDay, peopleOf, stepDate, type PlanPerson, type PlanProject, type PlanStep } from './model';
+import { addDays, daysBetween, isoDay, peopleOf, slips, stepDate, type PlanPerson, type PlanProject, type PlanStep } from './model';
 
 /** Monday of the week holding this day. */
 export function weekStart(iso: string) {
@@ -23,7 +23,7 @@ export const OVERLOAD = 4;
 
 export interface Collision {
   id: string;
-  kind: 'release' | 'promo_live' | 'overload';
+  kind: 'slip' | 'blocked' | 'release' | 'promo_live' | 'overload';
   /** Span to highlight on the timeline. */
   from: string;
   to: string;
@@ -80,7 +80,32 @@ export function collisions(input: SeasonInput, today: string, horizonDays = 365)
       });
     }
 
+  // 0. A J day that will slide: late steps upstream (dependencies).
+  const live = input.projects.filter((p) => !p.archived_at);
+  const stepById = new Map(input.steps.map((s) => [s.id, s]));
+  for (const [pid, slip] of slips(live, input.steps, today).projects) {
+    const p = live.find((x) => x.id === pid)!;
+    out.push({
+      id: `slip-${pid}`,
+      kind: 'slip',
+      from: p.target_date,
+      to: addDays(p.target_date, slip.days),
+      text: `« ${p.title} » : le jour J (${short(p.target_date)}) risque de glisser de ${slip.days} jour${slip.days > 1 ? 's' : ''}, à cause de « ${stepById.get(slip.cause)?.title ?? '?'} » en retard.`,
+    });
+  }
+
   const open = openSteps(input, today).filter((x) => x.week <= end);
+
+  // Blocked steps, whatever their date.
+  for (const x of open)
+    if (x.s.status === 'blocked')
+      out.push({
+        id: `blocked-${x.s.id}`,
+        kind: 'blocked',
+        from: x.date,
+        to: x.date,
+        text: `Bloqué : « ${x.s.title} » (${x.p.title})${x.s.blocked_reason ? `, ${x.s.blocked_reason}` : ''}.`,
+      });
 
   // 2. Promo or a dossier to write in a week on the road.
   const shows = new Map<string, number>();
@@ -116,7 +141,8 @@ export function collisions(input: SeasonInput, today: string, horizonDays = 365)
     });
   }
 
-  return out.sort((a, b) => a.from.localeCompare(b.from) || a.kind.localeCompare(b.kind));
+  const rank = (c: Collision) => (c.kind === 'slip' ? 0 : c.kind === 'blocked' ? 1 : 2);
+  return out.sort((a, b) => rank(a) - rank(b) || a.from.localeCompare(b.from) || a.kind.localeCompare(b.kind));
 }
 
 export interface WorkloadRow {

@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { Check, ChevronDown, ChevronRight, Flag, Plus, Trash2 } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, Flag, Link2, ListChecks, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -9,7 +9,8 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { usePlanWrite, type PlanData } from '@/hooks/use-plan';
-import { TEMPLATES, addDays, daysBetween, jLabel, peopleOf, stepDate, templateInfo, type PlanPerson, type PlanProject, type PlanStep } from '@/lib/plan/model';
+import { TEMPLATES, addDays, checkProgress, daysBetween, jLabel, peopleOf, slips, stepDate, stepEnd, templateInfo, type PlanPerson, type PlanProject, type PlanStep, type Slip } from '@/lib/plan/model';
+import { StepDetail, statusOf } from './step-detail';
 import { AssignMenu, PeoplePicker, PersonDots } from './people';
 import { SeasonAlerts, SeasonTimeline, Workload } from './season';
 import { useDeals } from '@/hooks/use-deals';
@@ -23,58 +24,112 @@ const countdown = (n: number) => (n === 0 ? 'aujourd’hui' : n > 0 ? `dans ${n}
 
 // ---------- Un projet et ses étapes ----------
 
-function StepRow({ p, s, today, color, people }: { p: PlanProject; s: PlanStep; today: string; color: string; people: PlanPerson[] }) {
+interface Ctx {
+  /** Every step and project (dependencies can cross projects). */
+  allSteps: PlanStep[];
+  projects: PlanProject[];
+  slip: Map<string, Slip>;
+  detailReady: boolean;
+}
+
+function StepRow({ p, s, today, color, people, ctx }: { p: PlanProject; s: PlanStep; today: string; color: string; people: PlanPerson[]; ctx: Ctx }) {
   const write = usePlanWrite();
   const date = stepDate(p, s);
-  const late = !s.done_at && date < today;
+  const end = stepEnd(p, s);
+  const late = !s.done_at && end < today;
   const soon = !s.done_at && !late && daysBetween(today, date) <= 7;
   const [title, setTitle] = useState(s.title);
+  const [open, setOpen] = useState(false);
+  const status = statusOf(s);
+  const check = checkProgress(s);
+  const slip = ctx.slip.get(s.id);
+  const cause = slip && ctx.allSteps.find((x) => x.id === slip.cause);
+  const crm = [s.deal_id, s.contact_id, s.venue_id, s.task_id].filter(Boolean).length + (s.links?.length ?? 0);
   return (
-    <div className="group flex items-center gap-3 py-2">
-      <button
-        type="button"
-        onClick={() => write.mutate({ op: 'update', table: 'plan_steps', id: s.id, patch: { done_at: s.done_at ? null : new Date().toISOString() } })}
-        className={cn('flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border-[1.5px] transition-colors', s.done_at ? 'border-transparent text-white' : 'border-muted-foreground/40 hover:border-foreground')}
-        style={s.done_at ? { background: color } : undefined}
-        aria-label={s.done_at ? 'Marquer à faire' : 'Marquer fait'}
-      >
-        {s.done_at && <Check className="h-3 w-3" strokeWidth={3} />}
-      </button>
-      <span className="w-12 shrink-0 text-[12px] tabular-nums text-muted-foreground">{jLabel(s.offset_days)}</span>
-      <input
-        value={title}
-        onChange={(e) => setTitle(e.target.value)}
-        onBlur={() => title.trim() && title !== s.title && write.mutate({ op: 'update', table: 'plan_steps', id: s.id, patch: { title: title.trim() } })}
-        onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
-        className={cn('min-w-0 flex-1 bg-transparent text-[14px] outline-none', s.done_at && 'text-muted-foreground line-through', s.offset_days === 0 && 'font-semibold')}
-      />
-      {s.phase && <span className="hidden shrink-0 text-[12px] text-muted-foreground sm:inline">{s.phase}</span>}
-      <AssignMenu ids={s.people} people={people} onChange={(ids) => write.mutate({ op: 'update', table: 'plan_steps', id: s.id, patch: { people: ids } })} />
-      <label className={cn('relative shrink-0 cursor-pointer text-right text-[12.5px] tabular-nums', late ? 'font-medium text-[hsl(var(--status-urgent))]' : soon ? 'font-medium text-[hsl(var(--status-warning))]' : 'text-muted-foreground')}>
-        {shortDate(date)}
-        <input
-          type="date"
-          value={date}
-          onChange={(e) => e.target.value && write.mutate({ op: 'update', table: 'plan_steps', id: s.id, patch: { offset_days: daysBetween(p.target_date, e.target.value) } })}
-          className="absolute inset-0 cursor-pointer opacity-0"
-          aria-label="Changer la date"
-        />
-      </label>
-      <button type="button" onClick={() => write.mutate({ op: 'delete', table: 'plan_steps', id: s.id })} className="shrink-0 text-muted-foreground opacity-0 transition-opacity hover:text-destructive group-hover:opacity-100" aria-label="Supprimer l’étape">
-        <Trash2 className="h-3.5 w-3.5" />
-      </button>
+    <div>
+      <div className="group flex items-center gap-3 py-2">
+        <button
+          type="button"
+          onClick={() => write.mutate({ op: 'update', table: 'plan_steps', id: s.id, patch: { done_at: s.done_at ? null : new Date().toISOString(), ...(ctx.detailReady && !s.done_at ? { status: null } : {}) } })}
+          className={cn('flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border-[1.5px] transition-colors', s.done_at ? 'border-transparent text-white' : status === 'blocked' ? 'border-[hsl(var(--status-urgent))]' : status === 'doing' ? 'border-primary' : 'border-muted-foreground/40 hover:border-foreground')}
+          style={s.done_at ? { background: color } : status === 'doing' ? { background: 'linear-gradient(90deg, hsl(var(--primary)) 50%, transparent 50%)' } : undefined}
+          aria-label={s.done_at ? 'Marquer à faire' : 'Marquer fait'}
+        >
+          {s.done_at && <Check className="h-3 w-3" strokeWidth={3} />}
+        </button>
+        <span className="w-12 shrink-0 text-[12px] tabular-nums text-muted-foreground">{jLabel(s.offset_days)}</span>
+        <span className="flex min-w-0 flex-1 flex-col">
+          <input
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            onBlur={() => title.trim() && title !== s.title && write.mutate({ op: 'update', table: 'plan_steps', id: s.id, patch: { title: title.trim() } })}
+            onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+            className={cn('min-w-0 bg-transparent text-[14px] outline-none', s.done_at && 'text-muted-foreground line-through', s.offset_days === 0 && 'font-semibold')}
+          />
+          {(status === 'blocked' || status === 'doing' || slip || check || crm > 0) && (
+            <span className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11.5px] text-muted-foreground">
+              {status === 'blocked' && <span className="font-medium text-[hsl(var(--status-urgent))]">Bloqué{s.blocked_reason ? ` : ${s.blocked_reason}` : ''}</span>}
+              {status === 'doing' && <span className="font-medium text-primary">En cours</span>}
+              {slip && (
+                <span className="font-medium text-[hsl(var(--status-warning))]" title="Ce qu’elle attend est en retard">
+                  Repoussée de {slip.days} j{cause ? ` par « ${cause.title} »` : ''}
+                </span>
+              )}
+              {check && (
+                <span className={cn('inline-flex items-center gap-1', check.done === check.total && 'text-[hsl(var(--stage-confirme))]')}>
+                  <ListChecks className="h-3 w-3" /> {check.done}/{check.total}
+                </span>
+              )}
+              {crm > 0 && (
+                <span className="inline-flex items-center gap-1">
+                  <Link2 className="h-3 w-3" /> {crm}
+                </span>
+              )}
+            </span>
+          )}
+        </span>
+        {s.phase && <span className="hidden shrink-0 text-[12px] text-muted-foreground sm:inline">{s.phase}</span>}
+        <AssignMenu ids={s.people} people={people} onChange={(ids) => write.mutate({ op: 'update', table: 'plan_steps', id: s.id, patch: { people: ids } })} />
+        <label className={cn('relative shrink-0 cursor-pointer text-right text-[12.5px] tabular-nums', late ? 'font-medium text-[hsl(var(--status-urgent))]' : soon ? 'font-medium text-[hsl(var(--status-warning))]' : 'text-muted-foreground')}>
+          {end !== date ? `${shortDate(date)} → ${shortDate(end)}` : shortDate(date)}
+          <input
+            type="date"
+            value={date}
+            onChange={(e) => e.target.value && write.mutate({ op: 'update', table: 'plan_steps', id: s.id, patch: { offset_days: daysBetween(p.target_date, e.target.value) } })}
+            className="absolute inset-0 cursor-pointer opacity-0"
+            aria-label="Changer la date"
+          />
+        </label>
+        {ctx.detailReady && (
+          <button
+            type="button"
+            onClick={() => setOpen(!open)}
+            className={cn('shrink-0 rounded-md p-0.5 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground', open && 'bg-secondary text-foreground')}
+            aria-label={open ? 'Fermer le détail' : 'Ouvrir le détail'}
+            aria-expanded={open}
+            title="Statut, durée, dépendances, check-list, liens"
+          >
+            <ChevronDown className={cn('h-4 w-4 transition-transform', !open && '-rotate-90')} />
+          </button>
+        )}
+        <button type="button" onClick={() => write.mutate({ op: 'delete', table: 'plan_steps', id: s.id })} className="shrink-0 text-muted-foreground opacity-0 transition-opacity hover:text-destructive group-hover:opacity-100" aria-label="Supprimer l’étape">
+          <Trash2 className="h-3.5 w-3.5" />
+        </button>
+      </div>
+      {open && <StepDetail p={p} s={s} steps={ctx.allSteps} projects={ctx.projects} />}
     </div>
   );
 }
 
-function ProjectBlock({ p, steps, today, color, defaultOpen, people, person }: { p: PlanProject; steps: PlanStep[]; today: string; color: string; defaultOpen: boolean; people: PlanPerson[]; person: string | null }) {
+function ProjectBlock({ p, steps, today, color, defaultOpen, people, person, ctx }: { p: PlanProject; steps: PlanStep[]; today: string; color: string; defaultOpen: boolean; people: PlanPerson[]; person: string | null; ctx: Ctx & { projectSlip?: Slip } }) {
   const write = usePlanWrite();
   const [open, setOpen] = useState(defaultOpen);
   const [newStep, setNewStep] = useState('');
   const [newDate, setNewDate] = useState('');
   const sorted = [...steps].sort((a, b) => a.offset_days - b.offset_days);
   const done = steps.filter((s) => s.done_at).length;
-  const late = steps.filter((s) => !s.done_at && stepDate(p, s) < today).length;
+  const late = steps.filter((s) => !s.done_at && stepEnd(p, s) < today).length;
+  const blocked = steps.filter((s) => !s.done_at && s.status === 'blocked').length;
   const next = sorted.find((s) => !s.done_at);
   const tpl = templateInfo(p.template);
   const left = daysBetween(today, p.target_date);
@@ -101,7 +156,9 @@ function ProjectBlock({ p, steps, today, color, defaultOpen, people, person }: {
             </span>
           </span>
           <span className="block truncate text-[12.5px] text-muted-foreground">
+            {ctx.projectSlip && <span className="font-medium text-[hsl(var(--status-urgent))]">Jour J menacé : +{ctx.projectSlip.days} j · </span>}
             {late > 0 && <span className="font-medium text-[hsl(var(--status-urgent))]">{late} en retard · </span>}
+            {blocked > 0 && <span className="font-medium text-[hsl(var(--status-urgent))]">{blocked} bloquée{blocked > 1 ? 's' : ''} · </span>}
             {next ? `Prochaine étape : ${next.title} (${shortDate(stepDate(p, next))})` : steps.length ? 'Toutes les étapes sont faites' : 'Aucune étape'}
           </span>
         </span>
@@ -114,7 +171,7 @@ function ProjectBlock({ p, steps, today, color, defaultOpen, people, person }: {
         <div className="mb-3 ml-4 border-l pl-4">
           <div className="divide-y">
             {sorted.map((s) => (
-              <StepRow key={s.id} p={p} s={s} today={today} color={color} people={people} />
+              <StepRow key={s.id} p={p} s={s} today={today} color={color} people={people} ctx={ctx} />
             ))}
           </div>
           <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -225,6 +282,8 @@ export function RoadmapSection({ plan, all, today, person }: { plan: PlanData; a
   const season = useMemo(() => ({ projects: all.projects, steps: all.steps, people, concerts: concerts.map((c) => c.date) }), [all, people, concerts]);
   const alerts = useMemo(() => collisions(season, today).filter((a) => !person || a.kind !== 'overload' || a.person === person), [season, today, person]);
   const load = useMemo(() => workload(season, today), [season, today]);
+  const slip = useMemo(() => slips(all.projects, all.steps, today), [all, today]);
+  const ctx = useMemo<Ctx>(() => ({ allSteps: all.steps, projects: all.projects, slip: slip.steps, detailReady: all.stepsDetailReady }), [all, slip]);
   const [creating, setCreating] = useState(false);
   const projects = plan.projects;
   const colorOf = (id: string) => PROJECT_COLORS[Math.max(0, projects.findIndex((p) => p.id === id)) % PROJECT_COLORS.length];
@@ -256,11 +315,11 @@ export function RoadmapSection({ plan, all, today, person }: { plan: PlanData; a
       ) : (
         <>
           <SeasonAlerts alerts={alerts} />
-          <SeasonTimeline projects={projects} steps={plan.steps} people={people} today={today} colorOf={colorOf} concerts={concerts} alerts={alerts} />
+          <SeasonTimeline projects={projects} steps={plan.steps} people={people} today={today} colorOf={colorOf} concerts={concerts} alerts={alerts} projectSlips={slip.projects} />
           {people.length > 0 && <Workload weeks={load.weeks} rows={load.rows} people={people} today={today} person={person} />}
           <div className="mt-6 divide-y border-y">
             {projects.map((p) => (
-              <ProjectBlock key={p.id} p={p} steps={plan.steps.filter((s) => s.project_id === p.id)} today={today} color={colorOf(p.id)} defaultOpen={p.id === nextId || !!person} people={people} person={person} />
+              <ProjectBlock key={p.id} p={p} steps={plan.steps.filter((s) => s.project_id === p.id)} today={today} color={colorOf(p.id)} defaultOpen={p.id === nextId || !!person} people={people} person={person} ctx={{ ...ctx, projectSlip: slip.projects.get(p.id) }} />
             ))}
           </div>
         </>

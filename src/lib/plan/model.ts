@@ -55,6 +55,28 @@ export interface PlanStep {
   offset_days: number;
   done_at: string | null;
   notes: string | null;
+  // Migration 023 (absent before it runs).
+  status?: StepStatus | null;
+  blocked_reason?: string | null;
+  /** The step runs from offset_days to offset_days + duration_days. */
+  duration_days?: number;
+  /** Steps to finish before this one starts. */
+  depends_on?: string[];
+  checklist?: CheckItem[];
+  links?: StepLink[];
+  deal_id?: string | null;
+  contact_id?: string | null;
+  venue_id?: string | null;
+  task_id?: string | null;
+}
+export type StepStatus = 'doing' | 'blocked';
+export interface CheckItem {
+  text: string;
+  done: boolean;
+}
+export interface StepLink {
+  label: string;
+  url: string;
 }
 
 // ---------- Dates (ISO yyyy-mm-dd, local) ----------
@@ -71,6 +93,8 @@ export const addDays = (iso: string, n: number) => {
 };
 export const daysBetween = (from: string, to: string) => Math.round((parse(to).getTime() - parse(from).getTime()) / 864e5);
 export const stepDate = (p: Pick<PlanProject, 'target_date'>, s: Pick<PlanStep, 'offset_days'>) => addDays(p.target_date, s.offset_days);
+/** Last day of a step (its date when it lasts a single day). */
+export const stepEnd = (p: Pick<PlanProject, 'target_date'>, s: Pick<PlanStep, 'offset_days' | 'duration_days'>) => addDays(p.target_date, s.offset_days + (s.duration_days ?? 0));
 export const jLabel = (offset: number) => (offset === 0 ? 'Jour J' : offset < 0 ? `J-${-offset}` : `J+${offset}`);
 
 // ---------- Axes ----------
@@ -375,3 +399,76 @@ export function upcomingSteps(projects: PlanProject[], steps: PlanStep[], today:
     .filter((x) => x.date <= limit)
     .sort((a, b) => a.date.localeCompare(b.date));
 }
+
+// ---------- Étapes : dépendances, glissements, cases cochées par le CRM ----------
+
+export interface Slip {
+  /** Days the step is pushed back by what it waits for. */
+  days: number;
+  /** The late step at the origin of the push. */
+  cause: string;
+}
+
+/**
+ * What lateness does downstream: a step can't start before the steps it
+ * depends on are done. An open step already past its end is expected to end
+ * today at best. Returns the push for each step that moves, and for each
+ * project how far its J day (the steps at J) risks sliding.
+ */
+export function slips(projects: PlanProject[], steps: PlanStep[], today: string) {
+  const proj = new Map(projects.map((p) => [p.id, p]));
+  const byId = new Map(steps.filter((s) => proj.has(s.project_id)).map((s) => [s.id, s]));
+  const memo = new Map<string, { end: string; push: number; cause: string | null }>();
+  const visiting = new Set<string>();
+
+  const walk = (s: PlanStep): { end: string; push: number; cause: string | null } => {
+    const hit = memo.get(s.id);
+    if (hit) return hit;
+    const p = proj.get(s.project_id)!;
+    const start = stepDate(p, s);
+    const end = stepEnd(p, s);
+    if (s.done_at || visiting.has(s.id)) return { end, push: 0, cause: null }; // done, or a loop
+    visiting.add(s.id);
+    let push = 0;
+    let cause: string | null = null;
+    for (const id of s.depends_on ?? []) {
+      const pred = byId.get(id);
+      if (!pred || pred.done_at) continue;
+      const r = walk(pred);
+      const need = daysBetween(start, r.end);
+      if (need > push) {
+        push = need;
+        cause = r.cause ?? pred.id;
+      }
+    }
+    visiting.delete(s.id);
+    let projected = addDays(end, push);
+    if (projected < today) projected = today;
+    // A late step is its own cause for what follows.
+    const out = { end: projected, push, cause: cause ?? (end < today ? s.id : null) };
+    memo.set(s.id, out);
+    return out;
+  };
+
+  const steps_ = new Map<string, Slip>();
+  const project = new Map<string, Slip>();
+  for (const s of byId.values()) {
+    const r = walk(s);
+    if (r.push <= 0 || !r.cause) continue;
+    steps_.set(s.id, { days: r.push, cause: r.cause });
+    if (s.offset_days === 0 && r.push > (project.get(s.project_id)?.days ?? 0)) project.set(s.project_id, { days: r.push, cause: r.cause });
+  }
+  return { steps: steps_, projects: project };
+}
+
+const CONFIRMED_STAGES = ['confirme', 'termine'];
+
+/** Steps the CRM can tick: their date is confirmed in the pipeline, or their task is done. */
+export function autoDone(steps: PlanStep[], deals: { id: string; stage: string }[], tasks: { id: string; completed_at: string | null }[]) {
+  const confirmed = new Set(deals.filter((d) => CONFIRMED_STAGES.includes(d.stage)).map((d) => d.id));
+  const finished = new Set(tasks.filter((t) => t.completed_at).map((t) => t.id));
+  return steps.filter((s) => !s.done_at && ((s.deal_id && confirmed.has(s.deal_id)) || (s.task_id && finished.has(s.task_id))));
+}
+
+/** "2/5" of a checklist, or null when it has none. */
+export const checkProgress = (s: Pick<PlanStep, 'checklist'>) => (s.checklist?.length ? { done: s.checklist.filter((c) => c.done).length, total: s.checklist.length } : null);

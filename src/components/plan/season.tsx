@@ -2,10 +2,10 @@
 
 import Link from 'next/link';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, CalendarRange, Disc3, Users } from 'lucide-react';
+import { AlertTriangle, Ban, CalendarRange, Disc3, TrendingDown, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import { usePlanWrite } from '@/hooks/use-plan';
-import { addDays, daysBetween, jLabel, stepDate, type PlanPerson, type PlanProject, type PlanStep } from '@/lib/plan/model';
+import { addDays, daysBetween, jLabel, stepDate, stepEnd, type PlanPerson, type PlanProject, type PlanStep, type Slip } from '@/lib/plan/model';
 import { OVERLOAD, seasonSpan, weekStart, whoOf, type Collision, type WorkloadRow } from '@/lib/plan/timeline';
 import type { CalEvent } from '@/lib/calendar/events';
 import { Avatar, PersonDots } from './people';
@@ -19,7 +19,7 @@ const signed = (n: number) => (n > 0 ? `+${n} j` : `${n} j`);
 
 // ---------- À surveiller ----------
 
-const ALERT_ICON = { release: Disc3, promo_live: CalendarRange, overload: Users } as const;
+const ALERT_ICON = { slip: TrendingDown, blocked: Ban, release: Disc3, promo_live: CalendarRange, overload: Users } as const;
 
 export function SeasonAlerts({ alerts }: { alerts: Collision[] }) {
   const [all, setAll] = useState(false);
@@ -60,6 +60,7 @@ export function SeasonTimeline({
   colorOf,
   concerts,
   alerts,
+  projectSlips,
 }: {
   projects: PlanProject[];
   steps: PlanStep[];
@@ -68,10 +69,11 @@ export function SeasonTimeline({
   colorOf: (id: string) => string;
   concerts: CalEvent[];
   alerts: Collision[];
+  projectSlips: Map<string, Slip>;
 }) {
   const write = usePlanWrite();
   const span = useMemo(
-    () => seasonSpan([...projects.flatMap((p) => [p.target_date, ...steps.filter((s) => s.project_id === p.id).map((s) => stepDate(p, s))]), ...concerts.map((c) => c.date)], today),
+    () => seasonSpan([...projects.flatMap((p) => [p.target_date, ...steps.filter((s) => s.project_id === p.id).map((s) => stepEnd(p, s))]), ...concerts.map((c) => c.date)], today),
     [projects, steps, concerts, today],
   );
   const x = (iso: string) => daysBetween(span.start, iso) * PX;
@@ -153,7 +155,7 @@ export function SeasonTimeline({
               const shift = drag?.id === p.id ? drag.delta : 0;
               const X = (iso: string) => x(addDays(iso, shift));
               const mine = steps.filter((s) => s.project_id === p.id);
-              const dates = [p.target_date, ...mine.map((s) => stepDate(p, s))].sort();
+              const dates = [p.target_date, ...mine.flatMap((s) => [stepDate(p, s), stepEnd(p, s)])].sort();
               const c = colorOf(p.id);
               return (
                 <div key={p.id} className="group/row relative flex" style={{ height: ROW }}>
@@ -172,19 +174,38 @@ export function SeasonTimeline({
                     <div className="absolute top-1/2 h-1.5 -translate-y-1/2 rounded-full opacity-20" style={{ left: X(dates[0]), width: Math.max(2, X(dates.at(-1)!) - X(dates[0])), background: c }} />
                     {mine.map((s) => {
                       const date = stepDate(p, s);
+                      const end = stepEnd(p, s);
                       const who = whoOf(s, p);
                       const fill = who.length ? color(who[0]) : undefined;
-                      const late = !s.done_at && date < today;
+                      const late = !s.done_at && end < today;
+                      const blocked = !s.done_at && s.status === 'blocked';
                       const names = who.map((id) => people.find((q) => q.id === id)?.name).filter(Boolean).join(', ');
                       return (
                         <span
                           key={s.id}
-                          title={`${jLabel(s.offset_days)} · ${short(date)} · ${s.title}${names ? ` · ${names}` : ''}${s.done_at ? ' · fait' : late ? ' · en retard' : ''}`}
-                          className={cn('absolute top-1/2 h-[10px] w-[10px] -translate-x-1/2 -translate-y-1/2 rounded-full border-2', s.done_at && 'opacity-30', late && 'ring-2 ring-[hsl(var(--status-urgent))] ring-offset-1 ring-offset-background')}
-                          style={{ left: X(date), borderColor: fill ?? c, background: fill ?? 'hsl(var(--background))' }}
+                          title={`${jLabel(s.offset_days)} · ${short(date)}${end !== date ? ` → ${short(end)}` : ''} · ${s.title}${names ? ` · ${names}` : ''}${s.done_at ? ' · fait' : blocked ? ` · bloqué${s.blocked_reason ? ` (${s.blocked_reason})` : ''}` : s.status === 'doing' ? ' · en cours' : late ? ' · en retard' : ''}`}
+                          className={cn(
+                            'absolute top-1/2 h-[10px] -translate-y-1/2 rounded-full border-2',
+                            end === date && 'w-[10px] -translate-x-1/2',
+                            s.done_at && 'opacity-30',
+                            (late || blocked) && 'ring-2 ring-[hsl(var(--status-urgent))] ring-offset-1 ring-offset-background',
+                          )}
+                          style={{
+                            left: end === date ? X(date) : X(date) - 5,
+                            width: end === date ? undefined : X(end) - X(date) + 10,
+                            borderColor: fill ?? c,
+                            background: fill ?? 'hsl(var(--background))',
+                          }}
                         />
                       );
                     })}
+                    {projectSlips.get(p.id) && !shift && (
+                      <span
+                        title={`Jour J projeté : ${short(addDays(p.target_date, projectSlips.get(p.id)!.days))} (+${projectSlips.get(p.id)!.days} j, à cause d’une étape en retard)`}
+                        className="absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rotate-45 rounded-[3px] border-2 border-dashed border-[hsl(var(--status-urgent))]"
+                        style={{ left: X(addDays(p.target_date, projectSlips.get(p.id)!.days)) }}
+                      />
+                    )}
                     {/* The J day: drag it (or ←/→, ⇧ for a week) to slide the project */}
                     <span
                       role="slider"
@@ -239,6 +260,12 @@ export function SeasonTimeline({
         </span>
         <span className="flex items-center gap-1.5">
           <span className="h-2.5 w-2.5 rotate-45 rounded-[2px] bg-[hsl(var(--stage-confirme))]" /> Date confirmée
+        </span>
+        <span className="flex items-center gap-1.5">
+          <span className="h-2.5 w-5 rounded-full bg-[#30D158]" /> Étape qui dure
+        </span>
+        <span className="flex items-center gap-1.5">
+          <span className="h-2.5 w-2.5 rotate-45 rounded-[2px] border-2 border-dashed border-[hsl(var(--status-urgent))]" /> Jour J menacé
         </span>
         <span className="flex items-center gap-1.5">
           <span className="h-3 w-0.5 bg-[hsl(var(--status-urgent))]" /> Aujourd’hui
