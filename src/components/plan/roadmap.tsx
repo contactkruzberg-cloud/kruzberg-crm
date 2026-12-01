@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { Check, ChevronDown, ChevronRight, Flag, Link2, ListChecks, Plus, Trash2 } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, Flag, Link2, ListChecks, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -9,8 +9,11 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { usePlanWrite, type PlanData } from '@/hooks/use-plan';
-import { TEMPLATES, addDays, checkProgress, daysBetween, jLabel, peopleOf, slips, stepDate, stepEnd, templateInfo, templateRows, type PlanPerson, type PlanProject, type PlanStep, type Slip } from '@/lib/plan/model';
+import { TEMPLATES, addDays, checkProgress, daysBetween, jLabel, peopleOf, slips, stepDate, stepEnd, templateInfo, templateRows, axisInfo, type PlanAsk, type PlanGoal, type PlanPerson, type PlanProject, type PlanStep, type Slip } from '@/lib/plan/model';
 import { StepDetail, statusOf } from './step-detail';
+import { ProjectBudget } from './budget';
+import { AskClaudeDialog, AskList } from './claude';
+import type { PlanBudgetLine } from '@/lib/plan/budget';
 import { AssignMenu, PeoplePicker, PersonDots } from './people';
 import { SeasonAlerts, SeasonTimeline, Workload } from './season';
 import { useDeals } from '@/hooks/use-deals';
@@ -30,6 +33,10 @@ interface Ctx {
   projects: PlanProject[];
   slip: Map<string, Slip>;
   detailReady: boolean;
+  lot3Ready: boolean;
+  goals: PlanGoal[];
+  budget: PlanBudgetLine[];
+  asks: PlanAsk[];
 }
 
 function StepRow({ p, s, today, color, people, ctx }: { p: PlanProject; s: PlanStep; today: string; color: string; people: PlanPerson[]; ctx: Ctx }) {
@@ -121,6 +128,26 @@ function StepRow({ p, s, today, color, people, ctx }: { p: PlanProject; s: PlanS
   );
 }
 
+/** A project drafted by Claude: its explanation, then keep it or drop it. */
+function Proposal({ p, ask }: { p: PlanProject; ask: PlanAsk | undefined }) {
+  const write = usePlanWrite();
+  return (
+    <div className="mb-2 rounded-xl bg-primary/[0.06] p-3 text-[13px]">
+      {ask && <p className="mb-1 text-[12px] text-muted-foreground">Ta demande : « {ask.prompt} »</p>}
+      {ask?.answer && <p className="whitespace-pre-line leading-relaxed">{ask.answer}</p>}
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <Button size="sm" onClick={() => write.mutate({ op: 'update', table: 'plan_projects', id: p.id, patch: { proposed_by: null } }, { onSuccess: () => toast.success('Projet gardé') })}>
+          Garder ce projet
+        </Button>
+        <Button size="sm" variant="outline" onClick={() => write.mutate({ op: 'update', table: 'plan_projects', id: p.id, patch: { archived_at: new Date().toISOString() } }, { onSuccess: () => toast.success('Proposition écartée') })}>
+          Écarter
+        </Button>
+        <span className="text-[12px] text-muted-foreground">Modifie les étapes avant de le garder si besoin. Tant qu’il n’est pas gardé, il ne compte ni dans la charge ni dans le point d’équipe.</span>
+      </div>
+    </div>
+  );
+}
+
 function ProjectBlock({ p, steps, today, color, defaultOpen, people, person, ctx }: { p: PlanProject; steps: PlanStep[]; today: string; color: string; defaultOpen: boolean; people: PlanPerson[]; person: string | null; ctx: Ctx & { projectSlip?: Slip } }) {
   const write = usePlanWrite();
   const [open, setOpen] = useState(defaultOpen);
@@ -150,6 +177,7 @@ function ProjectBlock({ p, steps, today, color, defaultOpen, people, person, ctx
         <span className="min-w-0 flex-1">
           <span className="flex items-baseline gap-2">
             <span className="truncate text-[16px] font-semibold">{p.title}</span>
+            {p.proposed_by && <span className="shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">Proposé par Claude</span>}
             <PersonDots ids={p.people} people={people} size={18} />
             <span className="shrink-0 text-[12.5px] text-muted-foreground">
               {tpl?.target ?? 'Date cible'} {shortDate(p.target_date)} · {countdown(left)}
@@ -169,6 +197,7 @@ function ProjectBlock({ p, steps, today, color, defaultOpen, people, person, ctx
       </button>
       {open && (
         <div className="mb-3 ml-4 border-l pl-4">
+          {p.proposed_by && <Proposal p={p} ask={ctx.asks.find((a) => a.project_id === p.id)} />}
           <div className="divide-y">
             {sorted.map((s) => (
               <StepRow key={s.id} p={p} s={s} today={today} color={color} people={people} ctx={ctx} />
@@ -187,6 +216,26 @@ function ProjectBlock({ p, steps, today, color, defaultOpen, people, person, ctx
               <PeoplePicker value={peopleOf(p)} onChange={(ids) => write.mutate({ op: 'update', table: 'plan_projects', id: p.id, patch: { people: ids } })} people={people} />
             </div>
           )}
+          {ctx.lot3Ready && ctx.goals.length > 0 && (
+            <div className="mt-3 flex flex-wrap items-center gap-1.5 text-[12.5px] text-muted-foreground">
+              Fait avancer
+              {ctx.goals.map((g) => {
+                const on = (p.goal_ids ?? []).includes(g.id);
+                return (
+                  <button
+                    key={g.id}
+                    type="button"
+                    onClick={() => write.mutate({ op: 'update', table: 'plan_projects', id: p.id, patch: { goal_ids: on ? (p.goal_ids ?? []).filter((x) => x !== g.id) : [...(p.goal_ids ?? []), g.id] } })}
+                    className={cn('rounded-full border px-2 py-0.5 transition-colors', on ? 'border-transparent text-white' : 'hover:border-foreground/40 hover:text-foreground')}
+                    style={on ? { background: axisInfo(g.axis).color } : undefined}
+                  >
+                    {g.title}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          {ctx.lot3Ready && <ProjectBudget project={p} lines={ctx.budget.filter((l) => l.project_id === p.id)} />}
           <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-[12.5px] text-muted-foreground">
             <label className="flex items-center gap-2">
               Déplacer le jour J
@@ -280,12 +329,16 @@ export function RoadmapSection({ plan, all, today, person }: { plan: PlanData; a
   const { data: deals } = useDeals();
   const concerts = useMemo(() => buildEvents({ deals }).filter((e) => e.kind === 'concert'), [deals]);
   // Collisions and workload over the whole team, whatever the filter.
-  const season = useMemo(() => ({ projects: all.projects, steps: all.steps, people, concerts: concerts.map((c) => c.date) }), [all, people, concerts]);
+  const season = useMemo(() => ({ projects: all.projects.filter((x) => !x.proposed_by), steps: all.steps, people, concerts: concerts.map((c) => c.date) }), [all, people, concerts]);
   const alerts = useMemo(() => collisions(season, today).filter((a) => !person || a.kind !== 'overload' || a.person === person), [season, today, person]);
   const load = useMemo(() => workload(season, today), [season, today]);
   const slip = useMemo(() => slips(all.projects, all.steps, today), [all, today]);
-  const ctx = useMemo<Ctx>(() => ({ allSteps: all.steps, projects: all.projects, slip: slip.steps, detailReady: all.stepsDetailReady }), [all, slip]);
+  const ctx = useMemo<Ctx>(
+    () => ({ allSteps: all.steps, projects: all.projects, slip: slip.steps, detailReady: all.stepsDetailReady, lot3Ready: all.lot3Ready, goals: all.goals, budget: all.budget, asks: all.asks }),
+    [all, slip],
+  );
   const [creating, setCreating] = useState(false);
+  const [asking, setAsking] = useState(false);
   const projects = plan.projects;
   const colorOf = (id: string) => PROJECT_COLORS[Math.max(0, projects.findIndex((p) => p.id === id)) % PROJECT_COLORS.length];
   // The next project to land is open by default.
@@ -298,10 +351,18 @@ export function RoadmapSection({ plan, all, today, person }: { plan: PlanData; a
           <h2 className="text-[19px] font-semibold">Rétroplanning</h2>
           {projects.length > 0 && <p className="text-[12.5px] text-muted-foreground">Chaque étape est placée à J-x de la date cible : déplacer le jour J déplace tout.</p>}
         </div>
-        <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setCreating(true)}>
-          <Plus className="h-4 w-4" /> Projet
-        </Button>
+        <div className="flex shrink-0 gap-2">
+          {all.lot3Ready && (
+            <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setAsking(true)}>
+              <Sparkles className="h-4 w-4 text-primary" /> Demander à Claude
+            </Button>
+          )}
+          <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setCreating(true)}>
+            <Plus className="h-4 w-4" /> Projet
+          </Button>
+        </div>
       </div>
+      {all.lot3Ready && <AskList asks={all.asks} />}
       {projects.length === 0 && person ? (
         <p className="border-y py-4 text-[14px] text-muted-foreground">
           Aucune étape ni aucun projet pour {people.find((x) => x.id === person)?.name}. Survole une étape pour l’attribuer, ou choisis les responsables d’un projet.
@@ -325,6 +386,7 @@ export function RoadmapSection({ plan, all, today, person }: { plan: PlanData; a
           </div>
         </>
       )}
+      <AskClaudeDialog open={asking} onClose={() => setAsking(false)} />
       <NewProjectDialog open={creating} onClose={() => setCreating(false)} today={today} person={person} detailReady={all.stepsDetailReady} />
     </section>
   );

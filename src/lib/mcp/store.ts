@@ -22,6 +22,11 @@ export type Table =
   | 'radar_sync'
   | 'constellation_docs'
   | 'emails'
+  | 'plan_projects'
+  | 'plan_steps'
+  | 'plan_people'
+  | 'plan_goals'
+  | 'plan_asks'
   | 'mcp_audit_log';
 
 export type Filter =

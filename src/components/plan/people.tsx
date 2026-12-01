@@ -140,7 +140,7 @@ export function PeopleFilter({ people, value, onChange, counts }: { people: Plan
 }
 
 /** Add, rename, recolour or remove people. */
-export function TeamDialog({ open, onClose, people }: { open: boolean; onClose: () => void; people: PlanPerson[] }) {
+export function TeamDialog({ open, onClose, people, withEmail = false }: { open: boolean; onClose: () => void; people: PlanPerson[]; withEmail?: boolean }) {
   const write = usePlanWrite();
   const [name, setName] = useState('');
   const nextColor = PERSON_COLORS.find((c) => !people.some((p) => p.color.toLowerCase() === c.toLowerCase())) ?? PERSON_COLORS[people.length % PERSON_COLORS.length];
@@ -156,14 +156,14 @@ export function TeamDialog({ open, onClose, people }: { open: boolean; onClose: 
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-md">
+      <DialogContent className={withEmail ? "max-w-xl" : "max-w-md"}>
         <DialogHeader>
           <DialogTitle>L’équipe</DialogTitle>
           <DialogDescription>Chaque personne a sa couleur, reprise sur les objectifs et les étapes qu’elle porte.</DialogDescription>
         </DialogHeader>
         <div className="divide-y border-y">
           {people.map((p) => (
-            <PersonRow key={p.id} p={p} />
+            <PersonRow key={p.id} p={p} withEmail={withEmail} />
           ))}
         </div>
         <div className="flex gap-2">
@@ -177,9 +177,10 @@ export function TeamDialog({ open, onClose, people }: { open: boolean; onClose: 
   );
 }
 
-function PersonRow({ p }: { p: PlanPerson }) {
+function PersonRow({ p, withEmail }: { p: PlanPerson; withEmail: boolean }) {
   const write = usePlanWrite();
   const [name, setName] = useState(p.name);
+  const [email, setEmail] = useState(p.email ?? '');
   return (
     <div className="group flex items-center gap-2.5 py-2">
       <DropdownMenu>
@@ -208,6 +209,17 @@ function PersonRow({ p }: { p: PlanPerson }) {
         onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
         className="min-w-0 flex-1 bg-transparent text-[14.5px] outline-none"
       />
+      {withEmail && (
+        <input
+          type="email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          onBlur={() => email.trim() !== (p.email ?? '') && write.mutate({ op: 'update', table: 'plan_people', id: p.id, patch: { email: email.trim() || null } })}
+          onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+          placeholder="email (pour le récap)"
+          className="w-48 min-w-0 rounded-md border border-transparent bg-transparent px-1.5 py-0.5 text-[13px] text-muted-foreground outline-none hover:border-border focus:border-primary/60"
+        />
+      )}
       <button
         type="button"
         onClick={() => {

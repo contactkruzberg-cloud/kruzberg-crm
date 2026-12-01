@@ -67,7 +67,14 @@ function Sparkline({ points }: { points: number[] }) {
   );
 }
 
-function GoalRow({ g, value, today, onOpen, people }: { g: PlanGoal; value: number; today: string; onOpen: () => void; people: PlanPerson[] }) {
+interface GoalProject {
+  id: string;
+  title: string;
+  done: number;
+  total: number;
+}
+
+function GoalRow({ g, value, today, onOpen, people, projects }: { g: PlanGoal; value: number; today: string; onOpen: () => void; people: PlanPerson[]; projects: GoalProject[] | null }) {
   const p = pace(g, value, today);
   const axis = axisInfo(g.axis);
   return (
@@ -82,6 +89,15 @@ function GoalRow({ g, value, today, onOpen, people }: { g: PlanGoal; value: numb
           {nextMove(g, value, today)}
           {g.metric.startsWith('auto:') && ' · calculé par le CRM'}
         </span>
+        {projects && (
+          <span className="mt-0.5 block truncate pl-4 text-[12px] text-muted-foreground">
+            {projects.length ? (
+              <>Projets : {projects.map((x, i) => <span key={x.id}>{i > 0 && ', '}{x.title} <span className="tabular-nums">({x.done}/{x.total})</span></span>)}</>
+            ) : (
+              <span className="text-[hsl(var(--status-warning))]">Aucun projet ne le fait avancer</span>
+            )}
+          </span>
+        )}
       </span>
       <span className="order-3 col-span-2 md:order-none md:col-span-1">
         <span className="flex items-baseline justify-between gap-2 text-[12.5px]">
@@ -106,6 +122,17 @@ export function GoalsSection({ plan, crm, today, person }: { plan: PlanData; crm
   const [open, setOpen] = useState<PlanGoal | 'new' | null>(null);
   const values = useMemo(() => new Map(plan.goals.map((g) => [g.id, currentValue(g, plan.readings, crm, today)])), [plan, crm, today]);
   const byAxis = AXES.map((a) => ({ axis: a, goals: plan.goals.filter((g) => g.axis === a.key) })).filter((x) => x.goals.length);
+  // The projects moving each goal (migration 025), with their steps done.
+  const projectsOf = useMemo(() => {
+    if (!plan.lot3Ready) return null;
+    const m = new Map<string, GoalProject[]>();
+    for (const pr of plan.projects) {
+      if (pr.proposed_by) continue;
+      const mine = plan.steps.filter((st) => st.project_id === pr.id);
+      for (const gid of pr.goal_ids ?? []) m.set(gid, [...(m.get(gid) ?? []), { id: pr.id, title: pr.title, done: mine.filter((st) => st.done_at).length, total: mine.length }]);
+    }
+    return m;
+  }, [plan]);
   const behind = plan.goals.filter((g) => pace(g, values.get(g.id) ?? 0, today).state === 'behind').length;
 
   return (
@@ -142,7 +169,7 @@ export function GoalsSection({ plan, crm, today, person }: { plan: PlanData; crm
               <p className="px-1 pb-1 text-[12px] font-semibold uppercase tracking-wide text-muted-foreground">{axis.label}</p>
               <div className="divide-y border-y">
                 {goals.map((g) => (
-                  <GoalRow key={g.id} g={g} value={values.get(g.id) ?? 0} today={today} onOpen={() => setOpen(g)} people={plan.people} />
+                  <GoalRow key={g.id} g={g} value={values.get(g.id) ?? 0} today={today} onOpen={() => setOpen(g)} people={plan.people} projects={projectsOf ? (projectsOf.get(g.id) ?? (person ? null : [])) : null} />
                 ))}
               </div>
             </div>

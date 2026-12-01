@@ -25,6 +25,11 @@ const DEFAULTS: Record<Table, Row> = {
   radar_sync: { base: {}, artifact_version: null, crm_version: null, pending: null },
   constellation_docs: { data: {}, version: 1 },
   emails: { peers: [], subject: '', direction: 'out' },
+  plan_projects: { template: null, notes: null, archived_at: null, people: [], goal_ids: [], proposed_by: null },
+  plan_steps: { phase: null, offset_days: 0, done_at: null, notes: null, people: [], status: null, blocked_reason: null, duration_days: 0, depends_on: [], checklist: [], links: [], deal_id: null, contact_id: null, venue_id: null, task_id: null },
+  plan_people: { color: '#0A84FF', sort: 0, email: null },
+  plan_goals: { archived_at: null, people: [] },
+  plan_asks: { session_url: null, answer: null, error: null, project_id: null, done_at: null },
   mcp_audit_log: {},
 };
 

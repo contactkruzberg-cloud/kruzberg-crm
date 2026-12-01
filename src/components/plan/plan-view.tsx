@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useTasks } from '@/hooks/use-tasks';
-import { Check, Loader2, Users } from 'lucide-react';
+import { Check, ClipboardList, Loader2, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { usePersistentState } from '@/lib/persistent-state';
 import { PageHeader } from '@/components/layout/page-header';
@@ -15,6 +15,8 @@ import type { PlanData } from '@/hooks/use-plan';
 import { PeopleFilter, PersonDots, TeamDialog } from './people';
 import { cn } from '@/lib/utils';
 import { GoalsSection } from './goals';
+import { SeasonBudget } from './budget';
+import { WeeklyReview } from './review';
 import { RoadmapSection } from './roadmap';
 
 const when = (n: number) => (n < 0 ? `${-n} j de retard` : n === 0 ? 'aujourd’hui' : n === 1 ? 'demain' : `dans ${n} j`);
@@ -62,6 +64,7 @@ export function PlanView() {
   const crm = useMemo<CrmData>(() => ({ deals: deals ?? [], contacts: contacts ?? [] }), [deals, contacts]);
   const [who, setWho] = usePersistentState<string | null>('objectifs:who', null);
   const [teamOpen, setTeamOpen] = useState(false);
+  const [reviewOpen, setReviewOpen] = useState(false);
   const data = plan.data;
   const { data: tasks } = useTasks();
   const write = usePlanWrite();
@@ -100,9 +103,14 @@ export function PlanView() {
         description="Le cap de la saison : qui fait quoi, les chiffres à atteindre et les projets planifiés à rebours."
         actions={
           data?.peopleReady ? (
-            <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setTeamOpen(true)}>
-              <Users className="h-4 w-4" /> L’équipe
-            </Button>
+            <div className="flex gap-2">
+              <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setReviewOpen(true)}>
+                <ClipboardList className="h-4 w-4" /> Point de la semaine
+              </Button>
+              <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setTeamOpen(true)}>
+                <Users className="h-4 w-4" /> L’équipe
+              </Button>
+            </div>
           ) : undefined
         }
       />
@@ -114,6 +122,11 @@ export function PlanView() {
       {data && data.peopleReady && !data.stepsDetailReady && (
         <p className="-mt-6 rounded-lg bg-secondary px-3 py-2 text-[13px] text-muted-foreground">
           Pour le détail des étapes (statut, durée, dépendances, check-list, liens, rattachement au CRM) : exécute <code className="rounded bg-background px-1">supabase/migrations/023_plan_steps_detail.sql</code> dans Supabase → SQL Editor.
+        </p>
+      )}
+      {data && data.stepsDetailReady && !data.lot3Ready && (
+        <p className="-mt-6 rounded-lg bg-secondary px-3 py-2 text-[13px] text-muted-foreground">
+          Pour le budget par projet, le point d’équipe et « Demander à Claude » : exécute <code className="rounded bg-background px-1">supabase/migrations/025_plan_budget_team_claude.sql</code> dans Supabase → SQL Editor.
         </p>
       )}
       {data?.peopleReady && data.people.length > 0 && <PeopleFilter people={data.people} value={person} onChange={setWho} counts={counts} />}
@@ -133,9 +146,11 @@ export function PlanView() {
           <NextSteps data={view!} today={today} />
           <GoalsSection plan={view!} crm={crm} today={today} person={person} />
           <RoadmapSection plan={view!} all={data!} today={today} person={person} />
+          {data!.lot3Ready && <SeasonBudget projects={view!.projects} lines={data!.budget} today={today} />}
         </>
       )}
-      {data && <TeamDialog open={teamOpen} onClose={() => setTeamOpen(false)} people={data.people} />}
+      {data && <TeamDialog open={teamOpen} onClose={() => setTeamOpen(false)} people={data.people} withEmail={data.lot3Ready} />}
+      {data && reviewOpen && <WeeklyReview open onClose={() => setReviewOpen(false)} data={data} today={today} onTeam={() => (setReviewOpen(false), setTeamOpen(true))} />}
     </div>
   );
 }

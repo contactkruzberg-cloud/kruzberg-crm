@@ -29,7 +29,7 @@ export const CAL_KINDS: { key: CalKind; label: string; dot: string }[] = [
 ];
 
 export interface CalPlan {
-  projects: { id: string; title: string; target_date: string; archived_at?: string | null }[];
+  projects: { id: string; title: string; target_date: string; archived_at?: string | null; proposed_by?: string | null }[];
   steps: { id: string; project_id: string; title: string; offset_days: number; done_at: string | null }[];
 }
 
@@ -122,7 +122,7 @@ export function buildEvents(
 
   // Plan de route: each project's day J and the steps still to do.
   if (plan) {
-    const live = plan.projects.filter((p) => !p.archived_at);
+    const live = plan.projects.filter((p) => !p.archived_at && !p.proposed_by);
     const byId = new Map(live.map((p) => [p.id, p]));
     for (const p of live) out.push({ id: `plan-${p.id}`, date: p.target_date.slice(0, 10), kind: 'plan', title: p.title, sub: 'jour J', href: '/objectifs' });
     for (const st of plan.steps) {

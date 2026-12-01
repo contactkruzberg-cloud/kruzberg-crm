@@ -85,6 +85,7 @@ describe('tools/list', () => {
       'list_bands', 'get_band', 'create_band', 'update_band', 'archive_band',
       'list_application_deadlines', 'link_band_to_deal', 'unlink_band_from_deal', 'save_briefing', 'get_briefing',
       'radar_list', 'radar_get', 'radar_batch', 'radar_known_check', 'radar_feedback',
+      'plan_overview', 'plan_create_project', 'plan_answer_ask',
       'radar_sync_status', 'radar_sync_push', 'radar_sync_ack', 'radar_sync_baseline', 'radar_sync_refetch',
       'constellation_next_job', 'constellation_submit_job', 'constellation_handoff',
     ];
@@ -93,7 +94,7 @@ describe('tools/list', () => {
       const t = tools[name];
       expect(t.description.length, name).toBeGreaterThan(40);
       expect(t.inputSchema.additionalProperties, name).toBe(false);
-      const readOnly = /^(get_|list_|search|find_|radar_list|radar_get|radar_known_check|radar_feedback)/.test(name);
+      const readOnly = /^(get_|list_|search|find_|radar_list|radar_get|radar_known_check|radar_feedback|plan_overview)/.test(name);
       expect(t.annotations.readOnlyHint, name).toBe(readOnly);
       if (/^archive_|^bulk_update$/.test(name)) expect(t.annotations.destructiveHint, name).toBe(true);
       if (/^(create_|update_|add_note|log_activity|move_stage|set_follow_up|restore)/.test(name)) {
@@ -672,5 +673,47 @@ describe('briefings', () => {
 
   it('rejects an empty briefing', async () => {
     expect(await fails('save_briefing', { title: 'x', content: '' })).toMatch(/content/);
+  });
+});
+
+// ------------------------------------------------------------------ plan
+
+describe('plan tools', () => {
+  it('Claude proposes a project with chained steps and answers the ask', async () => {
+    const greg = await mem.store.insert('plan_people', { name: 'Greg' });
+    const ask = await mem.store.insert('plan_asks', { prompt: 'Single en mai' });
+    const o = await ok('plan_overview');
+    expect(o.team).toEqual(['Greg']);
+    expect(o.templates.find((t: any) => t.key === 'single').steps[5].after).toEqual([0, 1, 2, 4]);
+
+    expect(await fails('plan_create_project', { title: 'X', target_date: '2027-05-14', answer: 'a', steps: [{ title: 'a', date: '2027-05-01', people: ['Lou'] }] })).toContain('Personne inconnue');
+    const r = await ok('plan_create_project', {
+      ask_id: ask.id,
+      title: 'Single de mai',
+      template: 'single',
+      target_date: '2027-05-14',
+      people: ['greg'],
+      answer: 'Sortie un vendredi.',
+      steps: [
+        { title: 'Livrer', phase: 'Distribution', date: '2027-04-02' },
+        { title: 'Campagne presse', date: '2027-04-16', end_date: '2027-05-07', after: [0], checklist: ['Webzines'] },
+        { title: 'Sortie', date: '2027-05-14', after: [0, 1] },
+      ],
+    });
+    const p = mem.db.plan_projects[0];
+    expect(p).toMatchObject({ id: r.project_id, proposed_by: 'claude', people: [greg.id] });
+    const [a, b, c] = mem.db.plan_steps;
+    expect([a.offset_days, b.offset_days, b.duration_days, c.offset_days]).toEqual([-42, -28, 21, 0]);
+    expect(b.depends_on).toEqual([a.id]);
+    expect(c.depends_on).toEqual([a.id, b.id]);
+    expect(b.checklist).toEqual([{ text: 'Webzines', done: false }]);
+    expect(mem.db.plan_asks[0]).toMatchObject({ project_id: p.id, answer: 'Sortie un vendredi.' });
+    expect(mem.db.plan_asks[0].done_at).toBeTruthy();
+  });
+
+  it('closes an ask without a project', async () => {
+    const ask = await mem.store.insert('plan_asks', { prompt: '?' });
+    await ok('plan_answer_ask', { ask_id: ask.id, error: 'Pas assez d’infos' });
+    expect(mem.db.plan_asks[0]).toMatchObject({ error: 'Pas assez d’infos' });
   });
 });

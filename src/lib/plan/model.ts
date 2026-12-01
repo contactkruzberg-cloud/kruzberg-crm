@@ -7,6 +7,8 @@ export interface PlanPerson {
   name: string;
   color: string;
   sort: number;
+  /** For the weekly recap (migration 025). */
+  email?: string | null;
 }
 
 /** Colours offered for a new person (Apple system palette). */
@@ -45,6 +47,21 @@ export interface PlanProject {
   notes: string | null;
   archived_at: string | null;
   created_at: string;
+  // Migration 025.
+  /** Goals this project moves forward. */
+  goal_ids?: string[];
+  /** 'claude': drafted by Claude, not kept yet. */
+  proposed_by?: string | null;
+}
+export interface PlanAsk {
+  id: string;
+  prompt: string;
+  session_url: string | null;
+  answer: string | null;
+  error: string | null;
+  project_id: string | null;
+  created_at: string;
+  done_at: string | null;
 }
 export interface PlanStep {
   id: string;
@@ -393,7 +410,7 @@ export const templateInfo = (k: string | null) => TEMPLATES.find((t) => t.key ==
 
 /** The next things to do across projects: late first, then the coming days. */
 export function upcomingSteps(projects: PlanProject[], steps: PlanStep[], today: string, horizonDays = 14) {
-  const byId = new Map(projects.filter((p) => !p.archived_at).map((p) => [p.id, p]));
+  const byId = new Map(projects.filter((p) => !p.archived_at && !p.proposed_by).map((p) => [p.id, p]));
   const limit = addDays(today, horizonDays);
   return steps
     .filter((s) => !s.done_at && byId.has(s.project_id))

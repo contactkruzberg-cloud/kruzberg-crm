@@ -48,6 +48,7 @@ import {
 import { depsFor, runTool, takeFor, type McpContext } from './tools';
 import { MAX_RADAR_BATCH, radarBatch, radarGet, radarList, RADAR_COLLECTIONS } from './radar';
 import { radarFeedback, radarKnownCheck, type Candidate } from './radar-insights';
+import { planAnswerAsk, planCreateProject, planOverview, type NewProject } from './plan';
 import { claimNext, EngineError, submit as submitConstellationJob } from '@/lib/constellation/engine';
 import { ConflictError } from '@/lib/constellation/docs';
 import { kick as kickConstellation } from '@/lib/constellation/launch';
@@ -653,6 +654,70 @@ export function registerFullCrmTools(server: McpServer, ctx: McpContext) {
       annotations: READ,
     },
     run('radar_feedback', (deps) => radarFeedback(deps)),
+  );
+
+  // ---------------- Objectifs : rétroplanning proposé par Claude
+
+  server.registerTool(
+    'plan_overview',
+    {
+      title: 'Objectifs : la saison en cours',
+      description:
+        'Ce qu\'il faut savoir avant de proposer un rétroplanning : date du jour, l\'équipe (noms), les modèles de projet du CRM (étapes à J-x, phases, dépendances « after » par indice), ' +
+        'les projets en cours (jour J, avancement, première étape), les objectifs chiffrés (id) et les dates de concert confirmées à venir. À lire avant plan_create_project pour éviter les collisions.',
+      inputSchema: z.strictObject({}),
+      annotations: READ,
+    },
+    run('plan_overview', (deps) => planOverview(deps)),
+  );
+
+  server.registerTool(
+    'plan_create_project',
+    {
+      title: 'Objectifs : proposer un projet en rétroplanning',
+      description:
+        'Crée un projet PROPOSÉ (Greg le garde ou l\'écarte dans Objectifs → Rétroplanning) avec ses étapes datées. Inspire-toi du modèle le plus proche (plan_overview.templates) en l\'adaptant à la demande et au calendrier réel ' +
+        '(dates confirmées, autres projets, jours fériés, délais des distributeurs ~4-6 semaines, pitch Spotify ≥ 7 jours avant). ' +
+        'Chaque étape : title, phase, date (AAAA-MM-JJ), end_date si elle dure, after = indices des étapes à finir avant, people = prénoms de l\'équipe, checklist = points à cocher. ' +
+        'Une étape le jour J (date = target_date). answer = ton explication pour Greg (5 à 15 lignes) : choix de dates, risques, ce qu\'il doit confirmer. ask_id = id de la demande du CRM s\'il y en a une.',
+      inputSchema: z.strictObject({
+        ask_id: z.uuid().optional(),
+        title: z.string().min(1).max(120),
+        template: z.string().max(40).optional(),
+        target_date: isoDate,
+        notes: z.string().max(2000).optional(),
+        people: z.array(z.string().max(60)).max(10).optional(),
+        goal_ids: z.array(z.uuid()).max(10).optional(),
+        steps: z
+          .array(
+            z.strictObject({
+              title: z.string().min(1).max(200),
+              phase: z.string().max(40).optional(),
+              date: isoDate,
+              end_date: isoDate.optional(),
+              after: z.array(z.number().int().min(0)).max(10).optional(),
+              people: z.array(z.string().max(60)).max(10).optional(),
+              checklist: z.array(z.string().min(1).max(200)).max(20).optional(),
+            }),
+          )
+          .min(1)
+          .max(40),
+        answer: z.string().min(1).max(4000),
+      }),
+      annotations: WRITE,
+    },
+    run('plan_create_project', (deps, a: NewProject) => planCreateProject(deps, a)),
+  );
+
+  server.registerTool(
+    'plan_answer_ask',
+    {
+      title: 'Objectifs : répondre à une demande sans créer de projet',
+      description: 'Clôt une demande « Demander à Claude » des Objectifs quand tu ne crées pas de projet : answer = ta réponse pour Greg, ou error = pourquoi tu n\'as pas pu aboutir.',
+      inputSchema: z.strictObject({ ask_id: z.uuid(), answer: z.string().max(4000).optional(), error: z.string().max(1000).optional() }),
+      annotations: IDEMPOTENT_WRITE,
+    },
+    run('plan_answer_ask', (deps, a: { ask_id: string; answer?: string; error?: string }) => planAnswerAsk(deps, a)),
   );
 
   // ---------------- Synchro radar artifact claude.ai ⇄ CRM (tâche horaire)
