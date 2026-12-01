@@ -220,6 +220,14 @@ export function Conversation({
     if (el) el.scrollTop = el.scrollHeight;
   }, [thread.length]);
 
+  // The box grows with the message (wrapped lines included), up to max-h-80, then scrolls.
+  useLayoutEffect(() => {
+    const el = area.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight}px`;
+  }, [body]);
+
   const submit = () => {
     const text = body.trim();
     if (!text || send.isPending) return;
@@ -361,7 +369,7 @@ export function Conversation({
                 return;
               }
               // Rich text (a page, a mail, a document): its links are kept as [texte](adresse).
-              const md = pastedHtmlToComposer(e.clipboardData.getData('text/html'));
+              const md = pastedHtmlToComposer(e.clipboardData.getData('text/html'), e.clipboardData.getData('text/plain'));
               if (md) {
                 e.preventDefault();
                 const start = el.selectionStart;
@@ -369,9 +377,9 @@ export function Conversation({
                 requestAnimationFrame(() => el.setSelectionRange(start + md.length, start + md.length));
               }
             }}
-            rows={Math.min(14, Math.max(1, body.split('\n').length))}
+            rows={1}
             placeholder={thread.length ? 'Répondre…' : 'Écrire un mail…'}
-            className="max-h-80 min-h-[28px] flex-1 resize-none bg-transparent py-1 text-[14.5px] outline-none placeholder:text-muted-foreground/70 focus-visible:outline-none"
+            className="max-h-80 min-h-[28px] flex-1 resize-none overflow-y-auto bg-transparent py-1 text-[14.5px] outline-none placeholder:text-muted-foreground/70 focus-visible:outline-none"
           />
           <button
             type="button"

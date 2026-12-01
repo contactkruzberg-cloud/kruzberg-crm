@@ -57,9 +57,13 @@ export function insertLink(value: string, start: number, end: number, label: str
  * Rich text copied from a page, a mail or a document (clipboard text/html)
  * → what the composer holds: plain text, links kept as [label](url).
  * Null when the copied text has no link (the plain paste is then enough).
+ * With the clipboard's text/plain, its lines and spacing are kept as they are
+ * (the browser already laid them out) and only the links come from the HTML.
  */
-export function pastedHtmlToComposer(html: string): string | null {
+export function pastedHtmlToComposer(html: string, plain?: string): string | null {
   if (!/<a\b[^>]*href=/i.test(html)) return null;
+  const text = plain?.replace(/\r\n?/g, '\n').replace(/\u00a0/g, ' ');
+  if (text?.trim()) return linksIntoPlain(html, text);
   const strip = (s: string) => decodeEntities(s.replace(/<[^>]+>/g, '')).replace(/\s+/g, ' ').trim();
   let found = false;
   let s = html
@@ -90,4 +94,29 @@ export function pastedHtmlToComposer(html: string): string | null {
     .trim();
   // Markers → markdown links, once the text is decoded (an entity can't break them).
   return s.replace(/\u0001([^\u0002]*)\u0002([^\u0003]*)\u0003/g, (_m, label: string, href: string) => `[${label}](${href})`);
+}
+
+/** The links of the HTML put back, in order, on their labels in the plain text. */
+function linksIntoPlain(html: string, plain: string): string | null {
+  const strip = (s: string) => decodeEntities(s.replace(/<[^>]+>/g, '')).replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim();
+  let out = '';
+  let from = 0;
+  let found = false;
+  for (const m of html.replace(/<!--[\s\S]*?-->/g, '').matchAll(/<a\b[^>]*?href\s*=\s*("([^"]*)"|'([^']*)')[^>]*>([\s\S]*?)<\/a>/gi)) {
+    const href = normalizeHref(decodeEntities(m[2] ?? m[3] ?? ''));
+    const label = strip(m[4]);
+    if (!href || !label) continue;
+    const bare = href.replace(/^mailto:/, '').replace(/\/$/, '');
+    if (label.replace(/\/$/, '') === bare || `https://${label}`.replace(/\/$/, '') === bare) continue; // the url is already in the text
+    const at = plain.indexOf(label, from);
+    if (at < 0) continue;
+    // Already written "label <url>" or "label (url)" in the text: drop the copy of the url.
+    const after = plain.slice(at + label.length).match(/^\s*[<(]\s*(\S+?)\s*[>)]/);
+    const skip = after && normalizeHref(after[1]) === href ? after[0].length : 0;
+    out += plain.slice(from, at) + `[${label.replace(/[[\]]/g, '')}](${href})`;
+    from = at + label.length + skip;
+    found = true;
+  }
+  if (!found) return null;
+  return (out + plain.slice(from)).replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
 }

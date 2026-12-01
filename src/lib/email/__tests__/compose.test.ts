@@ -43,6 +43,14 @@ describe('pastedHtmlToComposer', () => {
     expect(pastedHtmlToComposer('<p>Bonjour</p>')).toBeNull();
     expect(pastedHtmlToComposer('')).toBeNull();
   });
+  test('with the plain text: its line breaks are kept, links put back on their labels', () => {
+    const html = '<span>Bonjour,</span><span>Je vous écris. <a href="https://youtu.be/T">Vidéo Teaser Live ici</a></span><span>Voir <a href="https://kruzberg.com">kruzberg.com</a></span>';
+    const plain = 'Bonjour,\r\n\r\nJe vous écris. Vidéo Teaser Live ici\nVoir kruzberg.com\n';
+    expect(pastedHtmlToComposer(html, plain)).toBe('Bonjour,\n\nJe vous écris. [Vidéo Teaser Live ici](https://youtu.be/T)\nVoir kruzberg.com');
+  });
+  test('with the plain text: no duplicate when it already carries the url', () => {
+    expect(pastedHtmlToComposer('<a href="https://youtu.be/T">Teaser</a>', 'Teaser <https://youtu.be/T>')).toBe('[Teaser](https://youtu.be/T)');
+  });
   test('paragraphs and lists', () => {
     expect(pastedHtmlToComposer('<p>Style : <a href="https://youtu.be/T">Teaser</a></p><ul><li>Un</li><li>Deux</li></ul>')).toBe('Style : [Teaser](https://youtu.be/T)\n\n- Un\n- Deux');
   });
