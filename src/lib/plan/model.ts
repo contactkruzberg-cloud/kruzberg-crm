@@ -258,6 +258,8 @@ export interface TemplateStep {
   offset: number;
   title: string;
   phase: string;
+  /** Steps of the template (by index) to finish first. */
+  after?: number[];
 }
 export interface ProjectTemplate {
   key: string;
@@ -275,22 +277,22 @@ export const TEMPLATES: ProjectTemplate[] = [
     hint: 'Deux singles avant la sortie, presse et playlists',
     steps: [
       { offset: -120, phase: 'Production', title: 'Masters et artwork finalisés' },
-      { offset: -110, phase: 'Admin', title: 'Dépôt SACEM des œuvres, codes ISRC, crédits' },
+      { offset: -110, phase: 'Admin', title: 'Dépôt SACEM des œuvres, codes ISRC, crédits', after: [0] },
       { offset: -100, phase: 'Stratégie', title: 'Plan de sortie : singles, budget, cibles presse et radio' },
-      { offset: -90, phase: 'Distribution', title: 'Livrer le projet au distributeur' },
-      { offset: -75, phase: 'Promo', title: 'Pitch Spotify for Artists du premier single' },
+      { offset: -90, phase: 'Distribution', title: 'Livrer le projet au distributeur', after: [0, 1] },
+      { offset: -75, phase: 'Promo', title: 'Pitch Spotify for Artists du premier single', after: [3] },
       { offset: -70, phase: 'Promo', title: 'EPK à jour : bio, photos, liens, revue de presse' },
-      { offset: -60, phase: 'Presse', title: 'Contacter attaché·e de presse, radios associatives (Ferarock…)' },
-      { offset: -56, phase: 'Sortie', title: 'Premier single + clip ou visualizer' },
-      { offset: -45, phase: 'Presse', title: 'Envoi aux webzines et à la presse spécialisée' },
-      { offset: -35, phase: 'Promo', title: 'Pitch éditorial du second single' },
-      { offset: -28, phase: 'Sortie', title: 'Second single' },
-      { offset: -21, phase: 'Live', title: 'Annoncer la release party' },
-      { offset: -14, phase: 'Promo', title: 'Pré-save, teasers et calendrier de publications' },
-      { offset: -7, phase: 'Public', title: 'Newsletter et rappel à la communauté' },
-      { offset: 0, phase: 'Sortie', title: 'Sortie' },
-      { offset: 7, phase: 'Presse', title: 'Relances presse et radios' },
-      { offset: 30, phase: 'Bilan', title: 'Bilan : écoutes, playlists, retombées presse' },
+      { offset: -60, phase: 'Presse', title: 'Contacter attaché·e de presse, radios associatives (Ferarock…)', after: [2, 5] },
+      { offset: -56, phase: 'Sortie', title: 'Premier single + clip ou visualizer', after: [4] },
+      { offset: -45, phase: 'Presse', title: 'Envoi aux webzines et à la presse spécialisée', after: [5, 6] },
+      { offset: -35, phase: 'Promo', title: 'Pitch éditorial du second single', after: [7] },
+      { offset: -28, phase: 'Sortie', title: 'Second single', after: [9] },
+      { offset: -21, phase: 'Live', title: 'Annoncer la release party', after: [2] },
+      { offset: -14, phase: 'Promo', title: 'Pré-save, teasers et calendrier de publications', after: [3] },
+      { offset: -7, phase: 'Public', title: 'Newsletter et rappel à la communauté', after: [12] },
+      { offset: 0, phase: 'Sortie', title: 'Sortie', after: [3, 10, 12] },
+      { offset: 7, phase: 'Presse', title: 'Relances presse et radios', after: [14] },
+      { offset: 30, phase: 'Bilan', title: 'Bilan : écoutes, playlists, retombées presse', after: [14] },
     ],
   },
   {
@@ -301,11 +303,11 @@ export const TEMPLATES: ProjectTemplate[] = [
     steps: [
       { offset: -42, phase: 'Distribution', title: 'Livrer le titre au distributeur' },
       { offset: -35, phase: 'Admin', title: 'Dépôt SACEM, ISRC, crédits' },
-      { offset: -28, phase: 'Promo', title: 'Pitch Spotify for Artists' },
-      { offset: -21, phase: 'Presse', title: 'Envoi presse et radios' },
-      { offset: -10, phase: 'Promo', title: 'Teasers et pré-save' },
-      { offset: 0, phase: 'Sortie', title: 'Sortie' },
-      { offset: 14, phase: 'Bilan', title: 'Bilan et relances' },
+      { offset: -28, phase: 'Promo', title: 'Pitch Spotify for Artists', after: [0] },
+      { offset: -21, phase: 'Presse', title: 'Envoi presse et radios', after: [0] },
+      { offset: -10, phase: 'Promo', title: 'Teasers et pré-save', after: [0] },
+      { offset: 0, phase: 'Sortie', title: 'Sortie', after: [0, 1, 2, 4] },
+      { offset: 14, phase: 'Bilan', title: 'Bilan et relances', after: [5] },
     ],
   },
   {
@@ -315,17 +317,17 @@ export const TEMPLATES: ProjectTemplate[] = [
     hint: 'Six mois de booking avant la première date',
     steps: [
       { offset: -180, phase: 'Stratégie', title: 'Période, zone, cachet plancher, fiche technique' },
-      { offset: -165, phase: 'Booking', title: 'Liste de lieux (Radar) et premiers envois' },
-      { offset: -130, phase: 'Booking', title: 'Relances et options posées' },
-      { offset: -100, phase: 'Booking', title: 'Compléter les trous du parcours' },
-      { offset: -90, phase: 'Admin', title: 'Confirmations et contrats (cession, GUSO)' },
-      { offset: -60, phase: 'Logistique', title: 'Véhicule, hébergements, feuille de route' },
-      { offset: -45, phase: 'Com', title: 'Affiche, annonce des dates, billetterie' },
-      { offset: -30, phase: 'Presse', title: 'Presse locale de chaque ville' },
-      { offset: -14, phase: 'Logistique', title: 'Merch commandé, feuille de route au groupe' },
-      { offset: -7, phase: 'Com', title: 'Rappels au public' },
-      { offset: 0, phase: 'Live', title: 'Première date' },
-      { offset: 10, phase: 'Bilan', title: 'Bilan financier, remerciements aux lieux' },
+      { offset: -165, phase: 'Booking', title: 'Liste de lieux (Radar) et premiers envois', after: [0] },
+      { offset: -130, phase: 'Booking', title: 'Relances et options posées', after: [1] },
+      { offset: -100, phase: 'Booking', title: 'Compléter les trous du parcours', after: [2] },
+      { offset: -90, phase: 'Admin', title: 'Confirmations et contrats (cession, GUSO)', after: [2] },
+      { offset: -60, phase: 'Logistique', title: 'Véhicule, hébergements, feuille de route', after: [4] },
+      { offset: -45, phase: 'Com', title: 'Affiche, annonce des dates, billetterie', after: [4] },
+      { offset: -30, phase: 'Presse', title: 'Presse locale de chaque ville', after: [6] },
+      { offset: -14, phase: 'Logistique', title: 'Merch commandé, feuille de route au groupe', after: [5] },
+      { offset: -7, phase: 'Com', title: 'Rappels au public', after: [6] },
+      { offset: 0, phase: 'Live', title: 'Première date', after: [4, 5, 8] },
+      { offset: 10, phase: 'Bilan', title: 'Bilan financier, remerciements aux lieux', after: [10] },
     ],
   },
   {
@@ -335,11 +337,11 @@ export const TEMPLATES: ProjectTemplate[] = [
     hint: 'Dossier complet et à l’heure',
     steps: [
       { offset: -45, phase: 'Repérage', title: 'Lire l’appel et les critères' },
-      { offset: -30, phase: 'Dossier', title: 'Réunir EPK, vidéo live, fiche technique, revue de presse' },
-      { offset: -14, phase: 'Dossier', title: 'Rédiger le dossier' },
-      { offset: -3, phase: 'Dossier', title: 'Relire et envoyer' },
-      { offset: 0, phase: 'Échéance', title: 'Date limite' },
-      { offset: 45, phase: 'Suivi', title: 'Relancer si pas de nouvelles' },
+      { offset: -30, phase: 'Dossier', title: 'Réunir EPK, vidéo live, fiche technique, revue de presse', after: [0] },
+      { offset: -14, phase: 'Dossier', title: 'Rédiger le dossier', after: [1] },
+      { offset: -3, phase: 'Dossier', title: 'Relire et envoyer', after: [2] },
+      { offset: 0, phase: 'Échéance', title: 'Date limite', after: [3] },
+      { offset: 45, phase: 'Suivi', title: 'Relancer si pas de nouvelles', after: [4] },
     ],
   },
   {
@@ -349,12 +351,12 @@ export const TEMPLATES: ProjectTemplate[] = [
     hint: 'CNM, SACEM, Adami, Spedidam, Région…',
     steps: [
       { offset: -60, phase: 'Éligibilité', title: 'Vérifier les critères (statut, SIRET, dates)' },
-      { offset: -45, phase: 'Budget', title: 'Budget prévisionnel et devis' },
-      { offset: -30, phase: 'Dossier', title: 'Note d’intention, calendrier, partenaires' },
-      { offset: -14, phase: 'Dossier', title: 'Lettres de soutien (lieux, label, SMAC)' },
-      { offset: -3, phase: 'Dossier', title: 'Dépôt du dossier' },
-      { offset: 0, phase: 'Échéance', title: 'Date limite' },
-      { offset: 90, phase: 'Suivi', title: 'Suivi de la réponse, bilan si obtenue' },
+      { offset: -45, phase: 'Budget', title: 'Budget prévisionnel et devis', after: [0] },
+      { offset: -30, phase: 'Dossier', title: 'Note d’intention, calendrier, partenaires', after: [0] },
+      { offset: -14, phase: 'Dossier', title: 'Lettres de soutien (lieux, label, SMAC)', after: [2] },
+      { offset: -3, phase: 'Dossier', title: 'Dépôt du dossier', after: [1, 2, 3] },
+      { offset: 0, phase: 'Échéance', title: 'Date limite', after: [4] },
+      { offset: 90, phase: 'Suivi', title: 'Suivi de la réponse, bilan si obtenue', after: [5] },
     ],
   },
   {
@@ -364,12 +366,12 @@ export const TEMPLATES: ProjectTemplate[] = [
     hint: 'De l’idée à la diffusion',
     steps: [
       { offset: -75, phase: 'Préprod', title: 'Concept, réalisateur·rice, budget' },
-      { offset: -60, phase: 'Préprod', title: 'Repérages et autorisations' },
-      { offset: -45, phase: 'Tournage', title: 'Tournage' },
-      { offset: -30, phase: 'Postprod', title: 'Montage et étalonnage' },
-      { offset: -14, phase: 'Promo', title: 'Teasers et miniature' },
-      { offset: -7, phase: 'Presse', title: 'Avant-première proposée à un média' },
-      { offset: 0, phase: 'Sortie', title: 'Mise en ligne' },
+      { offset: -60, phase: 'Préprod', title: 'Repérages et autorisations', after: [0] },
+      { offset: -45, phase: 'Tournage', title: 'Tournage', after: [1] },
+      { offset: -30, phase: 'Postprod', title: 'Montage et étalonnage', after: [2] },
+      { offset: -14, phase: 'Promo', title: 'Teasers et miniature', after: [3] },
+      { offset: -7, phase: 'Presse', title: 'Avant-première proposée à un média', after: [3] },
+      { offset: 0, phase: 'Sortie', title: 'Mise en ligne', after: [3, 4] },
     ],
   },
   {
@@ -379,11 +381,11 @@ export const TEMPLATES: ProjectTemplate[] = [
     hint: 'Préparer le set et la scène',
     steps: [
       { offset: -120, phase: 'Recherche', title: 'Candidater auprès des lieux (SMAC, scènes)' },
-      { offset: -60, phase: 'Préparation', title: 'Objectifs : set, son, lumière, scénographie' },
-      { offset: -30, phase: 'Équipe', title: 'Technicien·nes son et lumière, plan de scène' },
-      { offset: -7, phase: 'Logistique', title: 'Transport, hébergement, matériel' },
-      { offset: 0, phase: 'Résidence', title: 'Début de résidence' },
-      { offset: 14, phase: 'Bilan', title: 'Captation et bilan' },
+      { offset: -60, phase: 'Préparation', title: 'Objectifs : set, son, lumière, scénographie', after: [0] },
+      { offset: -30, phase: 'Équipe', title: 'Technicien·nes son et lumière, plan de scène', after: [1] },
+      { offset: -7, phase: 'Logistique', title: 'Transport, hébergement, matériel', after: [0] },
+      { offset: 0, phase: 'Résidence', title: 'Début de résidence', after: [2, 3] },
+      { offset: 14, phase: 'Bilan', title: 'Captation et bilan', after: [4] },
     ],
   },
 ];
@@ -472,3 +474,19 @@ export function autoDone(steps: PlanStep[], deals: { id: string; stage: string }
 
 /** "2/5" of a checklist, or null when it has none. */
 export const checkProgress = (s: Pick<PlanStep, 'checklist'>) => (s.checklist?.length ? { done: s.checklist.filter((c) => c.done).length, total: s.checklist.length } : null);
+
+/**
+ * A template's steps as rows ready to insert, ids drawn here so the
+ * dependencies (depends_on) can point at their siblings.
+ */
+export function templateRows(t: ProjectTemplate, projectId: string, withDeps: boolean, newId: () => string = () => crypto.randomUUID()) {
+  const ids = t.steps.map(() => newId());
+  return t.steps.map((s, i) => ({
+    id: ids[i],
+    project_id: projectId,
+    title: s.title,
+    phase: s.phase,
+    offset_days: s.offset,
+    ...(withDeps ? { depends_on: (s.after ?? []).map((j) => ids[j]) } : {}),
+  }));
+}

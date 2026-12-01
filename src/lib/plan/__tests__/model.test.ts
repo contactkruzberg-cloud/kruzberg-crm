@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { addDays, autoDone, checkProgress, computeAuto, currentValue, pace, slips, stepDate, stepEnd, upcomingSteps, type PlanGoal, type PlanStep } from '../model';
+import { TEMPLATES, addDays, autoDone, checkProgress, templateInfo, templateRows, computeAuto, currentValue, pace, slips, stepDate, stepEnd, upcomingSteps, type PlanGoal, type PlanStep } from '../model';
 import { contactKind, kindFromRole, roleLine } from '../../contacts/roles';
 
 const goal = (o: Partial<PlanGoal>): PlanGoal => ({
@@ -115,5 +115,15 @@ describe('steps: dependencies and CRM ticks', () => {
     expect(autoDone(steps, [{ id: 'd1', stage: 'confirme' }, { id: 'd2', stage: 'negociation' }], [{ id: 't1', completed_at: '2027-02-02' }]).map((s) => s.id)).toEqual(['a', 'c']);
     expect(checkProgress({ checklist: [{ text: 'x', done: true }, { text: 'y', done: false }] })).toEqual({ done: 1, total: 2 });
     expect(checkProgress({ checklist: [] })).toBeNull();
+  });
+});
+
+describe('templates come chained', () => {
+  test('dependencies point at sibling steps, earlier in the template', () => {
+    for (const t of TEMPLATES) for (const [i, s] of t.steps.entries()) for (const j of s.after ?? []) expect(j).toBeLessThan(i);
+    let n = 0;
+    const rows = templateRows(templateInfo('candidature')!, 'p', true, () => `id${n++}`);
+    expect(rows.map((r) => r.depends_on)).toEqual([[], ['id0'], ['id1'], ['id2'], ['id3'], ['id4']]);
+    expect(templateRows(templateInfo('candidature')!, 'p', false)[1]).not.toHaveProperty('depends_on');
   });
 });

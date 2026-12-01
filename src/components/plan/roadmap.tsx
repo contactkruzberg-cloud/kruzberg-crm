@@ -9,7 +9,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { usePlanWrite, type PlanData } from '@/hooks/use-plan';
-import { TEMPLATES, addDays, checkProgress, daysBetween, jLabel, peopleOf, slips, stepDate, stepEnd, templateInfo, type PlanPerson, type PlanProject, type PlanStep, type Slip } from '@/lib/plan/model';
+import { TEMPLATES, addDays, checkProgress, daysBetween, jLabel, peopleOf, slips, stepDate, stepEnd, templateInfo, templateRows, type PlanPerson, type PlanProject, type PlanStep, type Slip } from '@/lib/plan/model';
 import { StepDetail, statusOf } from './step-detail';
 import { AssignMenu, PeoplePicker, PersonDots } from './people';
 import { SeasonAlerts, SeasonTimeline, Workload } from './season';
@@ -208,7 +208,7 @@ function ProjectBlock({ p, steps, today, color, defaultOpen, people, person, ctx
 
 // ---------- Nouveau projet ----------
 
-function NewProjectDialog({ open, onClose, today, person }: { open: boolean; onClose: () => void; today: string; person: string | null }) {
+function NewProjectDialog({ open, onClose, today, person, detailReady }: { open: boolean; onClose: () => void; today: string; person: string | null; detailReady: boolean }) {
   const write = usePlanWrite();
   const [tplKey, setTplKey] = useState<string>('sortie');
   const [title, setTitle] = useState('');
@@ -218,7 +218,8 @@ function NewProjectDialog({ open, onClose, today, person }: { open: boolean; onC
   const create = async () => {
     if (!title.trim() || !date) return toast.error('Un nom et une date cible');
     const [proj] = await write.mutateAsync({ op: 'insert', table: 'plan_projects', rows: [{ title: title.trim(), template: tpl?.key ?? null, target_date: date, ...(person ? { people: [person] } : {}) }] });
-    if (proj && tpl?.steps.length) await write.mutateAsync({ op: 'insert', table: 'plan_steps', rows: tpl.steps.map((s) => ({ project_id: proj.id, title: s.title, phase: s.phase, offset_days: s.offset })) });
+    // With migration 023 the steps come already chained (depends_on).
+    if (proj && tpl?.steps.length) await write.mutateAsync({ op: 'insert', table: 'plan_steps', rows: templateRows(tpl, proj.id, detailReady) });
     const first = tpl?.steps[0] ? addDays(date, tpl.steps[0].offset) : null;
     toast.success(first && first < today ? `Projet créé : certaines étapes sont déjà en retard (dès le ${shortDate(first)})` : 'Projet créé');
     setTitle('');
@@ -324,7 +325,7 @@ export function RoadmapSection({ plan, all, today, person }: { plan: PlanData; a
           </div>
         </>
       )}
-      <NewProjectDialog open={creating} onClose={() => setCreating(false)} today={today} person={person} />
+      <NewProjectDialog open={creating} onClose={() => setCreating(false)} today={today} person={person} detailReady={all.stepsDetailReady} />
     </section>
   );
 }
