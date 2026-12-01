@@ -1,7 +1,7 @@
 'use client';
 
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUp, Link2, Loader2, Paperclip } from 'lucide-react';
+import { ArrowUp, Link2, Loader2, Paperclip, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { isSetupError, useEmails, useFullText, useMarkSeen, useSendMessage } from '@/hooks/use-emails';
 import { matches, replySubject, replyTarget, type EmailRow, type Match } from '@/lib/email/messages';
@@ -205,6 +205,8 @@ export function Conversation({
   }
   const toValue = to ?? target.to.join(', ');
   const subjectValue = subject ?? target.subject;
+  // Subject changed on an existing exchange: the mail leaves as a new thread (see submit).
+  const newThread = !draftThread && subject !== null && !!target.inReplyTo;
 
   // Read on open.
   const unreadIds = thread.filter((e) => e.direction === 'in' && !e.seen).map((e) => e.id);
@@ -299,6 +301,17 @@ export function Conversation({
               placeholder={thread.length ? replySubject(thread[thread.length - 1].subject) : 'Objet du mail'}
               className="min-w-0 flex-1 bg-transparent text-foreground outline-none focus-visible:outline-none"
             />
+            {newThread && (
+              <button
+                type="button"
+                onClick={() => setSubject(null)}
+                title="Revenir à l’objet proposé pour répondre dans le fil en cours"
+                className="group flex shrink-0 items-center gap-1 rounded-full bg-[hsl(var(--status-warning))]/15 px-2 py-0.5 text-[11.5px] font-medium text-[hsl(var(--status-warning))] hover:bg-[hsl(var(--status-warning))]/25"
+              >
+                Nouveau fil
+                <X className="h-3 w-3 opacity-60 group-hover:opacity-100" />
+              </button>
+            )}
           </label>
         </div>
         {linkOpen && (
