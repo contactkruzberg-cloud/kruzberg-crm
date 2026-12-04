@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 
 interface SendEmailParams {
   to: string;
+  cc?: string;
   subject: string;
   emailBody: string;
   dealId?: string;

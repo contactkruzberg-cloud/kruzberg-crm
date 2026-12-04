@@ -4,7 +4,7 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 
 import { ArrowUp, Link2, Loader2, Paperclip, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { isSetupError, useEmails, useFullText, useMarkSeen, useSendMessage } from '@/hooks/use-emails';
-import { matches, replySubject, replyTarget, type EmailRow, type Match } from '@/lib/email/messages';
+import { matches, parseRecipients, replySubject, replyTarget, type EmailRow, type Match } from '@/lib/email/messages';
 import { cn } from '@/lib/utils';
 import { cleanBody, linkify, prettyUrl, withoutSignature } from '@/lib/email/text';
 import { insertLink, normalizeHref, pastedHtmlToComposer } from '@/lib/email/compose';
@@ -88,6 +88,11 @@ function Bubble({ m, showSubject }: { m: EmailRow; showSubject: boolean }) {
         </div>
         <div className={cn('mt-0.5 flex gap-2 px-3 text-[11px] text-muted-foreground', out ? 'justify-end' : 'justify-start')}>
           <span>{time(m.sent_at)}</span>
+          {m.cc_addrs?.length > 0 && (
+            <span className="min-w-0 truncate" title={m.cc_addrs.join(', ')}>
+              Cc : {m.cc_addrs.join(', ')}
+            </span>
+          )}
           <button type="button" className="hover:text-foreground" onClick={() => setQuoted((q) => !q)}>
             {quoted ? 'masquer le mail complet' : 'mail complet'}
           </button>
@@ -163,6 +168,8 @@ export function Conversation({
   const [loadedDraft, setLoadedDraft] = useState<string | null>(null);
   const [to, setTo] = useState<string | null>(null);
   const [subject, setSubject] = useState<string | null>(null);
+  const [cc, setCc] = useState('');
+  const [ccOpen, setCcOpen] = useState(false);
   const [body, setBody] = useState('');
   const area = useRef<HTMLTextAreaElement>(null);
   const [linkOpen, setLinkOpen] = useState(false);
@@ -235,9 +242,12 @@ export function Conversation({
     if (!text || send.isPending) return;
     if (!toValue.includes('@')) return toast.error('Indique une adresse email');
     if (!subjectValue.trim()) return toast.error('Indique un objet');
+    const copies = parseRecipients(cc, parseRecipients(toValue).valid);
+    if (copies.invalid.length) return toast.error(`En copie, pas une adresse : ${copies.invalid.join(', ')}`);
     send.mutate(
       {
         to: toValue,
+        cc: copies.valid.join(', ') || undefined,
         subject: subjectValue,
         emailBody: text,
         inReplyTo: draftThread ? draftThread.inReplyTo : subject === null ? target.inReplyTo : null,
@@ -250,6 +260,8 @@ export function Conversation({
           setBody('');
           setTo(null);
           setSubject(null);
+          setCc('');
+          setCcOpen(false);
           setDraftThread(null);
           toast.success('Mail envoyé');
           onSent?.();
@@ -292,6 +304,11 @@ export function Conversation({
           <label className="flex min-w-0 flex-1 items-center gap-1.5">
             À
             <input value={toValue} onChange={(e) => setTo(e.target.value)} placeholder="adresse@lieu.fr" className="min-w-0 flex-1 bg-transparent text-foreground outline-none focus-visible:outline-none" />
+            {!ccOpen && (
+              <button type="button" onClick={() => setCcOpen(true)} title="Mettre quelqu’un en copie" className="shrink-0 rounded px-1 font-medium hover:bg-secondary hover:text-foreground">
+                Cc
+              </button>
+            )}
           </label>
           <label className="flex min-w-0 flex-[2] items-center gap-1.5">
             Objet
@@ -314,6 +331,21 @@ export function Conversation({
             )}
           </label>
         </div>
+        {ccOpen && (
+          <label className="flex items-center gap-1.5 px-2 pb-1.5 text-[12.5px] text-muted-foreground">
+            Cc
+            <input
+              autoFocus={!cc}
+              value={cc}
+              onChange={(e) => setCc(e.target.value)}
+              placeholder="une ou plusieurs adresses, séparées par des virgules"
+              className="min-w-0 flex-1 bg-transparent text-foreground outline-none focus-visible:outline-none"
+            />
+            <button type="button" onClick={() => (setCc(''), setCcOpen(false))} title="Retirer la copie" aria-label="Retirer la copie" className="shrink-0 hover:text-foreground">
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </label>
+        )}
         {linkOpen && (
           <div className="mb-2 flex flex-wrap items-center gap-2 rounded-2xl border bg-card p-2 shadow-pop">
             <input

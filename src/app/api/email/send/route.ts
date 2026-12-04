@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { sendEmail } from '@/lib/email/smtp';
-import { addressesIn, domainOf, peersOf } from '@/lib/email/messages';
+import { addressesIn, domainOf, parseRecipients, peersOf } from '@/lib/email/messages';
 import { ownText } from '@/lib/email/sent';
 
 export async function POST(request: NextRequest) {
@@ -19,13 +19,20 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Champs requis manquants' }, { status: 400 });
     }
 
+    // Copies: real addresses only, none that is already a main recipient.
+    const copies = parseRecipients(typeof cc === 'string' ? cc : '', parseRecipients(to).valid);
+    if (copies.invalid.length) {
+      return NextResponse.json({ error: `En copie, pas une adresse : ${copies.invalid.join(', ')}` }, { status: 400 });
+    }
+    const ccLine = copies.valid.join(', ');
+
     // Send via SMTP
-    const { messageId, body: sentBody } = await sendEmail({ to, cc, subject, body: emailBody, inReplyTo, references });
+    const { messageId, body: sentBody } = await sendEmail({ to, cc: ccLine || undefined, subject, body: emailBody, inReplyTo, references });
 
     // The message shows up in its conversation right away (the Sent copy has the same Message-ID).
     const own = (process.env.SMTP_USER || 'booking@kruzberg.com').toLowerCase();
     const toList = addressesIn(to);
-    const ccList = addressesIn(cc);
+    const ccList = copies.valid;
     const { peers, domains } = peersOf({ from: own, to: toList, cc: ccList }, domainOf(own));
     const { error: mailErr } = await supabase.from('emails').upsert(
       {
@@ -59,7 +66,7 @@ export async function POST(request: NextRequest) {
         template_id: templateId,
         deal_id: dealId || null,
         contact_id: contactId || null,
-        generated_body: `À : ${to}\nObjet : ${subject}\n\n${emailBody}`,
+        generated_body: `À : ${to}${ccLine ? `\nCc : ${ccLine}` : ''}\nObjet : ${subject}\n\n${emailBody}`,
       });
     }
 
@@ -71,7 +78,7 @@ export async function POST(request: NextRequest) {
       contact_id: contactId || null,
       type: relance ? 'relance' : 'email_sent',
       channel: 'email',
-      content: `${relance ? 'Relance envoyée depuis le CRM\n' : ''}À : ${to}\nObjet : ${subject}\n\n${emailBody}`,
+      content: `${relance ? 'Relance envoyée depuis le CRM\n' : ''}À : ${to}${ccLine ? `\nCc : ${ccLine}` : ''}\nObjet : ${subject}\n\n${emailBody}`,
     });
 
     // Update deal if linked

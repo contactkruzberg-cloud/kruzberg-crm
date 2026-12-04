@@ -201,3 +201,24 @@ export function replyTarget(thread: EmailRow[], fallbackTo: string[]): { to: str
     references: [last.refs, last.message_id].filter(Boolean).join(' ') || null,
   };
 }
+
+/**
+ * Addresses typed in a To/Cc field (comma, semicolon or line separated,
+ * « Nom <a@b.fr> » accepted): the valid ones, deduplicated, and what isn't one.
+ */
+export function parseRecipients(text: string, exclude: string[] = []): { valid: string[]; invalid: string[] } {
+  const skip = new Set(exclude.map(normAddr));
+  const valid: string[] = [];
+  const invalid: string[] = [];
+  for (const raw of text.split(/[,;\n]+/)) {
+    const part = raw.trim();
+    if (!part) continue;
+    const found = part.toLowerCase().match(/[a-z0-9._%+'-]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}/g);
+    if (!found) {
+      invalid.push(part);
+      continue;
+    }
+    for (const a of found) if (!skip.has(a) && !valid.includes(a)) valid.push(a);
+  }
+  return { valid, invalid };
+}

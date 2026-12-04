@@ -1,5 +1,5 @@
-import { describe, expect, test } from 'vitest';
-import { addressesIn, buildConversations, matches, peersOf, replySubject, replyTarget, venueMatch, type EmailRow } from '../messages';
+import { describe, expect, it, test } from 'vitest';
+import { addressesIn, parseRecipients, buildConversations, matches, peersOf, replySubject, replyTarget, venueMatch, type EmailRow } from '../messages';
 
 const row = (p: Partial<EmailRow>): EmailRow => ({
   id: Math.random().toString(36),
@@ -88,5 +88,23 @@ describe('replying', () => {
       [],
     );
     expect(t).toEqual({ to: ['prog@sonic.fr'], subject: 'Re: KRUZBERG', inReplyTo: '<b@s>', references: '<a@k> <b@s>' });
+  });
+});
+
+describe('parseRecipients', () => {
+  it('reads several addresses, any separator, names allowed', () => {
+    expect(parseRecipients('Lou <Lou@Kruzberg.com>, theo@kruzberg.com; prog@salle.fr\nx@y.org z@w.io')).toEqual({
+      valid: ['lou@kruzberg.com', 'theo@kruzberg.com', 'prog@salle.fr', 'x@y.org', 'z@w.io'],
+      invalid: [],
+    });
+  });
+  it('flags what is not an address', () => {
+    expect(parseRecipients('lou@kruzberg.com, thomas, ').invalid).toEqual(['thomas']);
+  });
+  it('drops duplicates and the main recipients', () => {
+    expect(parseRecipients('a@b.fr, A@b.fr, c@d.fr', ['c@d.fr']).valid).toEqual(['a@b.fr']);
+  });
+  it('is empty for an empty field', () => {
+    expect(parseRecipients('  ')).toEqual({ valid: [], invalid: [] });
   });
 });

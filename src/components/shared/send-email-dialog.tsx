@@ -11,6 +11,7 @@ import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@
 import { useTemplates } from '@/hooks/use-templates';
 import { useSendEmail } from '@/hooks/use-send-email';
 import { resolveTemplate, formatDate } from '@/lib/utils';
+import { parseRecipients } from '@/lib/email/messages';
 import { Send, Copy, Wand2, Mail } from 'lucide-react';
 import { toast } from 'sonner';
 import type { Deal, Contact, Venue, Template } from '@/types/database';
@@ -18,8 +19,10 @@ import type { Deal, Contact, Venue, Template } from '@/types/database';
 /** "Bonjour ," (no first name known) → "Bonjour,". */
 const fixGreeting = (t: string) => t.replace(/^(Bonjour|Salut|Hello|Hi)\s+,/m, '$1,');
 
-const mailtoOf = (to: string, subject: string, body: string) =>
-  `mailto:${to.split(/[,;\s]+/).filter(Boolean).join(',')}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+const mailtoOf = (to: string, cc: string, subject: string, body: string) => {
+  const copies = parseRecipients(cc).valid;
+  return `mailto:${to.split(/[,;\s]+/).filter(Boolean).join(',')}?${copies.length ? `cc=${copies.map(encodeURIComponent).join(',')}&` : ''}subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+};
 
 interface SendEmailDialogProps {
   open: boolean;
@@ -43,6 +46,7 @@ export function SendEmailDialog({
 
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>('');
   const [to, setTo] = useState('');
+  const [cc, setCc] = useState('');
   const [subject, setSubject] = useState('');
   const [body, setBody] = useState('');
 
@@ -95,10 +99,16 @@ export function SendEmailDialog({
       toast.error('Tous les champs sont requis');
       return;
     }
+    const copies = parseRecipients(cc, parseRecipients(to).valid);
+    if (copies.invalid.length) {
+      toast.error(`En copie, pas une adresse : ${copies.invalid.join(', ')}`);
+      return;
+    }
 
     sendEmail.mutate(
       {
         to,
+        cc: copies.valid.join(', ') || undefined,
         subject,
         emailBody: body,
         dealId: deal?.id,
@@ -111,6 +121,7 @@ export function SendEmailDialog({
           onOpenChange(false);
           setSelectedTemplateId('');
           setTo('');
+          setCc('');
           setSubject('');
           setBody('');
         },
@@ -169,6 +180,12 @@ export function SendEmailDialog({
             />
           </div>
 
+          {/* Cc */}
+          <div className="space-y-2">
+            <Label className="text-xs">En copie (facultatif)</Label>
+            <Input value={cc} onChange={(e) => setCc(e.target.value)} placeholder="une ou plusieurs adresses, séparées par des virgules" />
+          </div>
+
           {/* Subject */}
           <div className="space-y-2">
             <Label className="text-xs">Objet</Label>
@@ -214,7 +231,7 @@ export function SendEmailDialog({
                 Annuler
               </Button>
               <Button asChild variant="outline" className="gap-2" title="Ouvre le message dans Apple Mail (ta signature Mail s'ajoute)">
-                <a href={mailtoOf(to, subject, body)}>
+                <a href={mailtoOf(to, cc, subject, body)}>
                   <Mail className="h-4 w-4" />
                   Ouvrir dans Mail
                 </a>
