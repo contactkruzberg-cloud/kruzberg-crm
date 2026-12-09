@@ -9,6 +9,7 @@ import { useContacts } from '@/hooks/use-contacts';
 import { contactsByVenue, matchesQuery, searchDeals } from '@/lib/search';
 import { KanbanBoard } from '@/components/pipeline/kanban-board';
 import { PipelineTable } from '@/components/pipeline/pipeline-table';
+import { PipelineMap } from '@/components/pipeline/pipeline-map';
 import { DealSidePanel } from '@/components/pipeline/deal-side-panel';
 import { CreateDealDialog } from '@/components/pipeline/create-deal-dialog';
 import { BulkActionsBar } from '@/components/pipeline/bulk-actions-bar';
@@ -16,7 +17,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Plus, Kanban, Table2, Search, X, Building2, User } from 'lucide-react';
+import { Plus, Kanban, Table2, Map as MapIcon, Search, X, Building2, User } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { usePersistentState } from '@/lib/persistent-state';
 import { applyPipelineFilters, PipelineFilters, usePipelineFilters } from '@/components/pipeline/pipeline-filters';
@@ -24,7 +25,7 @@ import { PageHeader } from '@/components/layout/page-header';
 
 export default function PipelinePage() {
   const { data: deals, isLoading } = useDeals();
-  const [view, setView] = usePersistentState<'kanban' | 'table'>('pipeline:view', 'kanban');
+  const [view, setView] = usePersistentState<'kanban' | 'table' | 'map'>('pipeline:view', 'kanban');
   const [filters, setFilters] = usePipelineFilters();
   const router = useRouter();
   const [selectedDealId, setSelectedDealId] = useState<string | null>(null);
@@ -122,7 +123,7 @@ export default function PipelinePage() {
         title="Pipeline"
         actions={
           <>
-          <Tabs value={view} onValueChange={(v) => setView(v as 'kanban' | 'table')}>
+          <Tabs value={view} onValueChange={(v) => setView(v as 'kanban' | 'table' | 'map')}>
             <TabsList>
               <TabsTrigger value="kanban" className="gap-2">
                 <Kanban className="h-3.5 w-3.5" />
@@ -131,6 +132,10 @@ export default function PipelinePage() {
               <TabsTrigger value="table" className="gap-2">
                 <Table2 className="h-3.5 w-3.5" />
                 Table
+              </TabsTrigger>
+              <TabsTrigger value="map" className="gap-2">
+                <MapIcon className="h-3.5 w-3.5" />
+                Carte
               </TabsTrigger>
             </TabsList>
           </Tabs>
@@ -246,6 +251,8 @@ export default function PipelinePage() {
               onSelect={selectDeals}
               onMoveSelected={moveSelected}
             />
+          ) : view === 'map' ? (
+            <PipelineMap deals={filteredDeals} onDealClick={(id) => setSelectedDealId(id)} />
           ) : (
             <PipelineTable
               deals={filteredDeals}
