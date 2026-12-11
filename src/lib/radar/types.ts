@@ -22,6 +22,11 @@ export interface Lead {
   deciderWhy?: string;
   deadline?: string;
   eventDate?: string;
+  /** Programs how many months ahead (0–24). Always filled by the search: found online or estimated. */
+  leadMonths?: number;
+  /** verified = stated on a page (leadUrl); estimated = deduced from the kind of place. */
+  leadSource?: 'verified' | 'estimated';
+  leadUrl?: string;
   contact?: string;
   email?: string;
   emailSource?: string;

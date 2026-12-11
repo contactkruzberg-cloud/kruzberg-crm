@@ -120,7 +120,13 @@ const venueShape = {
   application_url: opt(str(500)).describe('Lien du formulaire de candidature.'),
   style_fit: opt(enumOf(STYLE_FIT_IDS, 'Style')).describe('Programme notre style (post-punk / cold wave) : yes, maybe, no.'),
   similar_bands: opt(str(2000)).describe('Groupes proches déjà programmés ici.'),
-  booking_lead_months: opt(z.number().int().min(0).max(24)).describe('Programme combien de mois à l’avance.'),
+  booking_lead_months: opt(z.number().int().min(0).max(24)).describe(
+    'Programme combien de mois à l’avance. Toujours renseigné : laissé vide, il est estimé d’après le type (bar 1, organisateur 2, MJC 3, salle 6, festival 9, autre 3).',
+  ),
+  booking_lead_source: opt(enumOf(['verified', 'manual', 'estimated'] as const, 'Source du délai')).describe(
+    'D’où vient le délai : verified (trouvé en ligne, donner booking_lead_url), manual (saisi à la main), estimated (barème par type). Changer booking_lead_months sans source = manual.',
+  ),
+  booking_lead_url: opt(str(500)).describe('Page qui indique le délai de programmation (source verified).'),
   do_not_contact_until: opt(isoDate).describe('Ne pas recontacter avant cette date.'),
 };
 

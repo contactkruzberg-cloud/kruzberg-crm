@@ -17,6 +17,7 @@ import { Separator } from '@/components/ui/separator';
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select';
 import { VENUE_TYPES, STAGES, STYLE_FITS, type Venue, type Contact, type VenueType } from '@/types/database';
 import { applicationWindow, formatMonthDay, parseMonthDay } from '@/lib/application-dates';
+import { BOOKING_LEAD_SOURCE_LABELS } from '@/lib/booking-lead';
 import { cn, formatDate, formatRelativeDate } from '@/lib/utils';
 import { geocodeAddress } from '@/lib/geocode';
 import { MapPin, Globe, AtSign, Phone, Mail, Star, Trash2, ExternalLink, User, Plus, Send, History, ArrowRightLeft, StickyNote, Music, Locate, Target, CalendarClock, Ban } from 'lucide-react';
@@ -274,6 +275,19 @@ export function VenueDetail({ venue, contacts, onOpenContact }: VenueDetailProps
                 onBlur={(e) => saveField('booking_lead_months', e.target.value ? Math.min(24, Math.max(0, parseInt(e.target.value))) : null)}
                 placeholder="6"
               />
+              {venue.booking_lead_source && (
+                <p className="text-[11px] text-muted-foreground">
+                  {BOOKING_LEAD_SOURCE_LABELS[venue.booking_lead_source]}
+                  {venue.booking_lead_url && (
+                    <>
+                      {' · '}
+                      <a href={venue.booking_lead_url} target="_blank" rel="noopener noreferrer" className="underline hover:text-foreground">
+                        source
+                      </a>
+                    </>
+                  )}
+                </p>
+              )}
             </div>
             <div className="space-y-1.5 sm:col-span-2">
               <Label className="text-xs">Groupes similaires déjà programmés</Label>

@@ -53,6 +53,18 @@ export const addToPipelineInput = z.strictObject({
   support: text(2000).nullish(),
   verified: text(500).nullish(),
   radar_status: text(100).nullish().describe('Statut dans le radar ("nouveau", "à contacter"…). Consigné dans la note.'),
+  booking_lead_months: z
+    .number()
+    .int()
+    .min(0)
+    .max(24)
+    .nullish()
+    .describe('Programme combien de mois à l\'avance. Absent : estimé d\'après le type de structure.'),
+  booking_lead_source: z
+    .enum(['verified', 'estimated'])
+    .nullish()
+    .describe('verified = trouvé en ligne (donner booking_lead_url) ; estimated = déduit faute d\'info publiée.'),
+  booking_lead_url: z.url('URL invalide').max(500).nullish().describe('Page qui indique le délai de programmation.'),
   stage: stage.nullish().describe("Id d'étape du CRM. Par défaut : a_contacter à la création, inchangée à la mise à jour."),
 });
 export type AddToPipelineInput = z.infer<typeof addToPipelineInput>;

@@ -425,7 +425,15 @@ export function crmInput(l: Lead): Record<string, unknown> {
     verified: cut(l.verified, 500),
     radar_status: cut(l.status || 'nouveau', 100),
     stage: STATUS_TO_STAGE[l.status || ''],
+    booking_lead_months:
+      Number.isInteger(l.leadMonths) && (l.leadMonths as number) >= 0 && (l.leadMonths as number) <= 24 ? l.leadMonths : undefined,
+    booking_lead_source: l.leadSource === 'verified' || l.leadSource === 'estimated' ? l.leadSource : undefined,
+    booking_lead_url: l.leadUrl && /^https?:\/\/\S+$/.test(l.leadUrl) ? String(l.leadUrl).slice(0, 500) : undefined,
   };
+  if (o.booking_lead_months === undefined) {
+    delete o.booking_lead_source;
+    delete o.booking_lead_url;
+  }
   if (l.crmId) delete o.stage; // resync: never move an advanced CRM stage back
   if (!(o.emails as string[]).length) delete o.emails;
   if (!(o.links as unknown[]).length) delete o.links;

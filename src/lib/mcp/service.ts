@@ -116,6 +116,16 @@ export async function addToPipeline(deps: ServiceDeps, input: AddToPipelineInput
     }
   }
 
+  // Lead time found or estimated by the radar. Absent: the database estimates it from the type.
+  const lead =
+    input.booking_lead_months != null
+      ? {
+          booking_lead_months: input.booking_lead_months,
+          booking_lead_source: input.booking_lead_source ?? (input.booking_lead_url ? 'verified' : 'estimated'),
+          booking_lead_url: input.booking_lead_url ?? null,
+        }
+      : null;
+
   // ---- Venue: create, or fill empty fields without overwriting ----
   if (!venue) {
     venue = await repo.insertVenue({
@@ -128,6 +138,7 @@ export async function addToPipeline(deps: ServiceDeps, input: AddToPipelineInput
       instagram,
       website,
       fit_score: fitScore(input.fit),
+      ...(lead ?? {}),
     });
   } else {
     const patch: Partial<VenueRow> = {};
@@ -136,6 +147,15 @@ export async function addToPipeline(deps: ServiceDeps, input: AddToPipelineInput
     if (!venue.instagram && instagram) patch.instagram = instagram;
     if (venue.capacity == null && parseCapacity(input.capacity) != null) patch.capacity = parseCapacity(input.capacity);
     if (!venue.city && city) patch.city = city;
+    // A lead time entered by hand or verified wins; an estimate gives way to a verified one,
+    // or to any lead time when there was none.
+    const current = venue.booking_lead_source ?? null;
+    if (
+      lead &&
+      (venue.booking_lead_months == null ||
+        (current === 'estimated' && lead.booking_lead_source === 'verified'))
+    )
+      Object.assign(patch, lead);
     if (Object.keys(patch).length) await repo.updateVenue(venue.id, patch);
   }
 

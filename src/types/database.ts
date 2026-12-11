@@ -83,7 +83,11 @@ export interface Venue {
   application_url?: string | null;
   style_fit?: StyleFit | null;
   similar_bands?: string | null;
+  /** Programs how many months ahead. Always filled: verified online, entered by hand, or estimated from the type. */
   booking_lead_months?: number | null;
+  booking_lead_source?: 'verified' | 'manual' | 'estimated' | null;
+  /** Page that states the lead time (source "verified"). */
+  booking_lead_url?: string | null;
   do_not_contact_until?: string | null;
   created_at: string;
   updated_at: string;

@@ -17,6 +17,9 @@ export interface VenueRow {
   email: string | null;
   instagram: string | null;
   website: string | null;
+  booking_lead_months?: number | null;
+  booking_lead_source?: 'verified' | 'manual' | 'estimated' | null;
+  booking_lead_url?: string | null;
 }
 
 export interface ContactRow {

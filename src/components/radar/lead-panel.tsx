@@ -1,5 +1,6 @@
 'use client';
 
+import { formatBookingLead } from '@/lib/booking-lead';
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
@@ -251,6 +252,22 @@ export function LeadPanel({
     ['Salle', lead.venue],
     ['Date', lead.eventDate ? (/^\d{4}-\d{2}-\d{2}$/.test(lead.eventDate) ? fmtDate(lead.eventDate) : lead.eventDate) : null],
     ['Deadline', lead.deadline ? fmtDate(lead.deadline) : null],
+    [
+      'Programme',
+      lead.leadMonths != null ? (
+        <>
+          {formatBookingLead(lead.leadMonths)} à l&apos;avance
+          {lead.leadSource === 'verified' && lead.leadUrl ? (
+            <>
+              {' · '}
+              <a href={lead.leadUrl} target="_blank" rel="noopener noreferrer" className="underline">vérifié</a>
+            </>
+          ) : lead.leadSource === 'estimated' ? (
+            ' · estimé'
+          ) : null}
+        </>
+      ) : null,
+    ],
     ['Jauge', lead.capacity ? (/^\s*[\d\s~≈.,-]+\s*$/.test(String(lead.capacity)) ? `${lead.capacity} pl.` : String(lead.capacity)) : null],
     ['1re partie', lead.support],
     ['Qui décide', lead.decider ? `${lead.decider}${lead.deciderWho ? ' · ' + lead.deciderWho : ''}` : null],

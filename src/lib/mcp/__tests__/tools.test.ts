@@ -125,6 +125,18 @@ describe('add_to_pipeline', () => {
     expect(mem.db.tasks[0]).toMatchObject({ title: 'Deadline radar : Le Ferrailleur', due_date: '2026-11-30' });
   });
 
+  it('passes the lead time on to the venue; a verified one replaces an estimate, never a manual one', async () => {
+    await call('add_to_pipeline', lead({ booking_lead_months: 1, booking_lead_source: 'estimated' }));
+    expect(mem.db.venues[0]).toMatchObject({ booking_lead_months: 1, booking_lead_source: 'estimated', booking_lead_url: null });
+
+    await call('add_to_pipeline', lead({ booking_lead_months: 2, booking_lead_url: 'https://leferrailleur.fr/booking' }));
+    expect(mem.db.venues[0]).toMatchObject({ booking_lead_months: 2, booking_lead_source: 'verified', booking_lead_url: 'https://leferrailleur.fr/booking' });
+
+    mem.db.venues[0].booking_lead_source = 'manual';
+    await call('add_to_pipeline', lead({ booking_lead_months: 4, booking_lead_source: 'verified', booking_lead_url: 'https://x.fr' }));
+    expect(mem.db.venues[0]).toMatchObject({ booking_lead_months: 2, booking_lead_source: 'manual' });
+  });
+
   it('adds a new note only when the radar content changed', async () => {
     await call('add_to_pipeline', lead());
     await call('add_to_pipeline', lead({ radar_status: 'contacté', deadline: '2026-12-15' }));
