@@ -13,6 +13,7 @@ import { useSendEmail } from '@/hooks/use-send-email';
 import { resolveTemplate, formatDate } from '@/lib/utils';
 import { parseRecipients } from '@/lib/email/messages';
 import { Send, Copy, Wand2, Mail } from 'lucide-react';
+import { toggleEmphasis } from '@/lib/email/compose';
 import { toast } from 'sonner';
 import type { Deal, Contact, Venue, Template } from '@/types/database';
 
@@ -202,8 +203,19 @@ export function SendEmailDialog({
             <Textarea
               value={body}
               onChange={(e) => setBody(e.target.value)}
+              onKeyDown={(e) => {
+                const k = e.key.toLowerCase();
+                if ((k === 'b' || k === 'i') && (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey) {
+                  e.preventDefault();
+                  const el = e.currentTarget;
+                  const r = toggleEmphasis(body, el.selectionStart, el.selectionEnd, k === 'b' ? 'bold' : 'italic');
+                  setBody(r.value);
+                  requestAnimationFrame(() => el.setSelectionRange(r.start, r.end));
+                }
+              }}
               className="min-h-[250px] font-mono text-sm"
             />
+            <p className="text-[11px] text-muted-foreground">**gras** (⌘B) · *italique* (⌘I) · [texte](lien)</p>
           </div>
 
           {/* Info badges */}

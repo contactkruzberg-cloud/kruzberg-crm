@@ -1,13 +1,13 @@
 'use client';
 
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUp, Link2, Loader2, Paperclip, X } from 'lucide-react';
+import { ArrowUp, Bold, Italic, Link2, Loader2, Paperclip, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { isSetupError, useEmails, useFullText, useMarkSeen, useSendMessage } from '@/hooks/use-emails';
 import { matches, parseRecipients, replySubject, replyTarget, type EmailRow, type Match } from '@/lib/email/messages';
 import { cn } from '@/lib/utils';
 import { cleanBody, linkify, prettyUrl, withoutSignature } from '@/lib/email/text';
-import { insertLink, normalizeHref, pastedHtmlToComposer } from '@/lib/email/compose';
+import { insertLink, normalizeHref, pastedHtmlToComposer, toggleEmphasis } from '@/lib/email/compose';
 
 const dayLabel = (iso: string) => {
   const d = new Date(iso);
@@ -180,6 +180,17 @@ export function Conversation({
     () => [...body.matchAll(/\[([^\]\n]+)\]\(([^)\s]+)\)/g)].map((m) => ({ label: m[1], href: normalizeHref(m[2]) })).filter((l): l is { label: string; href: string } => !!l.href),
     [body],
   );
+
+  /** ⌘B / ⌘I and the B / I buttons: **gras** / *italique* around the selection. */
+  const emphasize = (kind: 'bold' | 'italic') => {
+    const el = area.current;
+    const r = toggleEmphasis(body, el?.selectionStart ?? body.length, el?.selectionEnd ?? body.length, kind);
+    setBody(r.value);
+    requestAnimationFrame(() => {
+      el?.focus();
+      el?.setSelectionRange(r.start, r.end);
+    });
+  };
 
   const openLink = () => {
     const el = area.current;
@@ -386,6 +397,20 @@ export function Conversation({
           >
             <Link2 className="h-4 w-4" />
           </button>
+          {([['bold', Bold, 'Gras (⌘B)'], ['italic', Italic, 'Italique (⌘I)']] as const).map(([kind, Icon, label]) => (
+            <button
+              key={kind}
+              type="button"
+              // Keep the selection: the textarea must not lose focus on click.
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => emphasize(kind)}
+              title={label}
+              aria-label={label}
+              className="mb-0.5 -ml-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+            >
+              <Icon className="h-4 w-4" />
+            </button>
+          ))}
           <textarea
             ref={area}
             value={body}
@@ -394,6 +419,10 @@ export function Conversation({
               if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
                 e.preventDefault();
                 submit();
+              }
+              if ((e.key.toLowerCase() === 'b' || e.key.toLowerCase() === 'i') && (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey) {
+                e.preventDefault();
+                emphasize(e.key.toLowerCase() === 'b' ? 'bold' : 'italic');
               }
               if (e.key.toLowerCase() === 'k' && (e.metaKey || e.ctrlKey)) {
                 e.preventDefault();
@@ -449,7 +478,7 @@ export function Conversation({
               {' · '}
             </>
           ) : null}
-          Envoyé depuis booking@ avec ta signature, dans le même fil · ⌘K lien · ⌘↩ envoyer
+          Envoyé depuis booking@ avec ta signature, dans le même fil · **gras** ⌘B · *italique* ⌘I · ⌘K lien · ⌘↩ envoyer
         </p>
       </div>
       )}

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { composeBodies, insertLink, normalizeHref, pastedHtmlToComposer } from '../compose';
+import { composeBodies, insertLink, stripEmphasis, toggleEmphasis, normalizeHref, pastedHtmlToComposer } from '../compose';
 
 describe('normalizeHref', () => {
   test('web and mail links, scheme added when missing', () => {
@@ -53,5 +53,40 @@ describe('pastedHtmlToComposer', () => {
   });
   test('paragraphs and lists', () => {
     expect(pastedHtmlToComposer('<p>Style : <a href="https://youtu.be/T">Teaser</a></p><ul><li>Un</li><li>Deux</li></ul>')).toBe('Style : [Teaser](https://youtu.be/T)\n\n- Un\n- Deux');
+  });
+});
+
+describe('gras et italique', () => {
+  test('**gras** and *italique* become <strong>/<em> in HTML, plain words in text', () => {
+    const r = composeBodies('Notre **nouveau single** sort *vendredi*, écoute [ici](kruzberg.com).');
+    expect(r.html).toContain('Notre <strong>nouveau single</strong> sort <em>vendredi</em>, écoute <a href="https://kruzberg.com">ici</a>.');
+    expect(r.text).toBe('Notre nouveau single sort vendredi, écoute ici <https://kruzberg.com>.');
+  });
+
+  test('bold around a link, bold and italic together', () => {
+    expect(composeBodies('**voir [EPK](kruzberg.com)**').html).toContain('<strong>voir <a href="https://kruzberg.com">EPK</a></strong>');
+    expect(composeBodies('***les deux***').html).toContain('<em><strong>les deux</strong></em>');
+  });
+
+  test('lone asterisks and spaced markers stay as typed', () => {
+    for (const s of ['5 * 3 = 15', 'note * importante', '** pas gras **', 'a*b*c']) {
+      expect(stripEmphasis(s)).toBe(s);
+      expect(composeBodies(s).html).not.toMatch(/<(strong|em)>/);
+    }
+  });
+
+  test('markers never cross a line', () => {
+    expect(composeBodies('**début\nfin**').html).not.toContain('<strong>');
+  });
+
+  test('toggleEmphasis wraps, unwraps and keeps spaces outside', () => {
+    expect(toggleEmphasis('Salut le monde', 6, 8, 'bold')).toEqual({ value: 'Salut **le** monde', start: 8, end: 10 });
+    expect(toggleEmphasis('Salut **le** monde', 8, 10, 'bold')).toEqual({ value: 'Salut le monde', start: 6, end: 8 });
+    expect(toggleEmphasis('Salut **le** monde', 6, 12, 'bold')).toEqual({ value: 'Salut le monde', start: 6, end: 8 });
+    expect(toggleEmphasis('Salut le monde', 5, 9, 'italic')).toEqual({ value: 'Salut *le* monde', start: 7, end: 9 });
+    expect(toggleEmphasis('Salut *le* monde', 7, 9, 'italic').value).toBe('Salut le monde');
+    // Italic on bold text adds a pair rather than eating the bold markers.
+    expect(toggleEmphasis('**le**', 2, 4, 'italic').value).toBe('***le***');
+    expect(toggleEmphasis('ab', 1, 1, 'bold')).toEqual({ value: 'a****b', start: 3, end: 3 });
   });
 });

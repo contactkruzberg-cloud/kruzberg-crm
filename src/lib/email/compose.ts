@@ -17,9 +17,24 @@ export function normalizeHref(raw: string): string | null {
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
+// **gras** and *italique*: markers stay on one line and hug the text (no space
+// just inside), so a lone "*" or "5 * 3" is left alone.
+const BOLD = /\*\*(?=\S)([^*\n]+?)(?<=\S)\*\*/g;
+const ITALIC = /(^|[^*\w])\*(?=[^\s*])([^*\n]+?)(?<=[^\s*])\*(?![*\w])/g;
+
+/** Markers → <strong>/<em> (in already-escaped HTML). */
+function emphasisHtml(s: string) {
+  return s.replace(BOLD, '<strong>$1</strong>').replace(ITALIC, '$1<em>$2</em>');
+}
+
+/** Markers removed, for the plain-text part and the copy kept in the CRM. */
+export function stripEmphasis(s: string) {
+  return s.replace(BOLD, '$1').replace(ITALIC, '$1$2');
+}
+
 export function composeBodies(body: string): { text: string; html: string; hasLinks: boolean } {
   let hasLinks = false;
-  const text = body.replace(LINK, (m, label: string, href: string) => {
+  const text = stripEmphasis(body).replace(LINK, (m, label: string, href: string) => {
     const h = normalizeHref(href);
     if (!h) return m;
     hasLinks = true;
@@ -37,7 +52,7 @@ export function composeBodies(body: string): { text: string; html: string; hasLi
     last = m.index! + m[0].length;
   }
   parts.push(autolink(esc(body.slice(last))));
-  const inner = parts.join('').replace(/\n/g, '<br>\n');
+  const inner = emphasisHtml(parts.join('')).replace(/\n/g, '<br>\n');
   const html = `<div style="font-family:-apple-system,BlinkMacSystemFont,'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:14px;line-height:1.5;color:#1d1d1f">${inner}</div>`;
   return { text, html, hasLinks };
 }
@@ -45,6 +60,38 @@ export function composeBodies(body: string): { text: string; html: string; hasLi
 /** Bare https:// URLs in already-escaped text become links too. */
 function autolink(escaped: string) {
   return escaped.replace(/(^|[\s(])(https?:\/\/[^\s<>()]+[^\s<>().,;:!?'"])/g, (_, pre: string, url: string) => `${pre}<a href="${url}">${url}</a>`);
+}
+
+/**
+ * ⌘B / ⌘I: wraps the selection [start, end) in ** or * (or removes the
+ * markers when it already has them). With no selection, puts an empty pair
+ * and the caret between.
+ */
+export function toggleEmphasis(value: string, start: number, end: number, kind: 'bold' | 'italic') {
+  const m = kind === 'bold' ? '**' : '*';
+  const sel = value.slice(start, end);
+  const before = value.slice(start - m.length, start);
+  const after = value.slice(end, end + m.length);
+  // For italic, "**x**" around is bold, not italic: only a single "*" counts.
+  const single = kind === 'bold' || (value[start - 2] !== '*' && value[end + 1] !== '*');
+  if (before === m && after === m && single) {
+    return { value: value.slice(0, start - m.length) + sel + value.slice(end + m.length), start: start - m.length, end: end - m.length };
+  }
+  if (sel.length > m.length * 2 && sel.startsWith(m) && sel.endsWith(m) && (kind === 'bold' || !sel.startsWith('**'))) {
+    const inner = sel.slice(m.length, -m.length);
+    return { value: value.slice(0, start) + inner + value.slice(end), start, end: start + inner.length };
+  }
+  // Spaces selected around the words stay outside the markers.
+  const lead = sel.length - sel.trimStart().length;
+  const trail = sel.length - sel.trimEnd().length;
+  const core = sel.trim();
+  const s = start + lead;
+  const wrapped = `${m}${core}${m}`;
+  return {
+    value: value.slice(0, s) + wrapped + value.slice(end - trail),
+    start: s + m.length,
+    end: s + m.length + core.length,
+  };
 }
 
 /** Inserts [label](href) in place of the selection [start, end). */
