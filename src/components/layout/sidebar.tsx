@@ -10,7 +10,6 @@ import {
   Kanban,
   Route,
   Building2,
-  Mail,
   Moon,
   Sun,
   LogOut,
@@ -49,12 +48,6 @@ export const NAV_GROUPS: { title: string | null; items: { href: string; label: s
   },
   { title: 'Concerts', items: [{ href: '/tours', label: 'Tournées', icon: Route }] },
   { title: 'Projet', items: [{ href: '/objectifs', label: 'Objectifs', icon: Compass }] },
-  {
-    title: 'Outils',
-    items: [
-      { href: '/templates', label: 'Templates', icon: Mail },
-    ],
-  },
 ];
 export const NAV_ITEMS = NAV_GROUPS.flatMap((g) => g.items);
 

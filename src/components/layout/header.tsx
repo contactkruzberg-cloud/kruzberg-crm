@@ -21,6 +21,7 @@ const CREATE_ITEMS: { kind: CreateIntent; label: string; icon: typeof Plus }[] =
 ];
 
 function pageTitle(pathname: string) {
+  if (pathname.startsWith('/templates')) return 'Templates';
   const item = [...NAV_ITEMS].reverse().find((i) => (i.href === '/' ? pathname === '/' : pathname.startsWith(i.href)));
   return item?.label ?? '';
 }

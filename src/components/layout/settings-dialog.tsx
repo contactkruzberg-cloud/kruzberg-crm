@@ -1,8 +1,9 @@
 'use client';
 
 import { useEffect, useState, useTransition } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { LogOut, Plug, RotateCcw, Trash2, User } from 'lucide-react';
+import { ChevronRight, LogOut, Mail, Plug, RotateCcw, Trash2, User } from 'lucide-react';
 import { toast } from 'sonner';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
@@ -145,7 +146,7 @@ export function SettingsDialog({ open, onOpenChange }: { open: boolean; onOpenCh
       <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Réglages</DialogTitle>
-          <DialogDescription>Ton compte et les accès accordés à Claude.</DialogDescription>
+          <DialogDescription>Ton compte, tes templates d&apos;email et les accès accordés à Claude.</DialogDescription>
         </DialogHeader>
 
         <section className="space-y-2">
@@ -162,6 +163,22 @@ export function SettingsDialog({ open, onOpenChange }: { open: boolean; onOpenCh
           ) : (
             <Skeleton className="h-12" />
           )}
+        </section>
+
+        <Separator />
+
+        <section className="space-y-2">
+          <h3 className="text-sm font-medium flex items-center gap-2">
+            <Mail className="h-4 w-4" /> Templates d&apos;email
+          </h3>
+          <Link
+            href="/templates"
+            onClick={() => onOpenChange(false)}
+            className="flex items-center justify-between gap-3 rounded-lg border p-3 text-sm hover:bg-accent transition-colors"
+          >
+            <span>Gérer les modèles de messages</span>
+            <ChevronRight className="h-4 w-4 text-muted-foreground" />
+          </Link>
         </section>
 
         <Separator />
