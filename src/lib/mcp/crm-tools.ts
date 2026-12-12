@@ -49,8 +49,9 @@ import { depsFor, runTool, takeFor, type McpContext } from './tools';
 import { MAX_RADAR_BATCH, radarBatch, radarGet, radarList, RADAR_COLLECTIONS } from './radar';
 import { radarFeedback, radarKnownCheck, type Candidate } from './radar-insights';
 import { planAnswerAsk, planCreateProject, planOverview, type NewProject } from './plan';
-import { claimNext, EngineError, submit as submitConstellationJob } from '@/lib/constellation/engine';
-import { ConflictError } from '@/lib/constellation/docs';
+import { ActionError, applyAction, claimNext, EngineError, submit as submitConstellationJob } from '@/lib/constellation/engine';
+import { ConflictError, mutate as mutateConstellation } from '@/lib/constellation/docs';
+import { WATCH_KINDS } from '@/lib/constellation/types';
 import { kick as kickConstellation } from '@/lib/constellation/launch';
 import { ToolError } from './service';
 import { radarSyncAck, radarSyncBaseline, radarSyncPush, radarSyncRefetch, radarSyncStatus } from './radar-sync';
@@ -805,7 +806,7 @@ export function registerFullCrmTools(server: McpServer, ctx: McpContext) {
   // Les erreurs du moteur (recherche introuvable, résultat illisible, conflit) reviennent comme erreurs d'outil explicites.
   const engine = <T>(fn: () => Promise<T>) =>
     fn().catch((e: unknown) => {
-      if (e instanceof ConflictError || e instanceof EngineError) throw new ToolError(e.message);
+      if (e instanceof ConflictError || e instanceof EngineError || e instanceof ActionError) throw new ToolError(e.message);
       throw e;
     });
 
@@ -838,6 +839,28 @@ export function registerFullCrmTools(server: McpServer, ctx: McpContext) {
       annotations: WRITE,
     },
     run('constellation_submit_job', (deps, a: { job_id: string; output?: Record<string, unknown>; error?: string }) => engine(() => submitConstellationJob(deps.store, a))),
+  );
+
+  server.registerTool(
+    'constellation_follow',
+    {
+      title: 'Constellation : suivre un acteur',
+      description:
+        'Ajoute à la main un acteur suivi dans la constellation (section « Acteurs suivis » de la page) : label, tourneur, manager, organisateur, salle, festival, média ou dispositif. ' +
+        'website = son site ou son réseau (https://…). Refusé si l’acteur est déjà suivi. Il remonte dans le classement dès qu’il apparaît chez les groupes explorés ; sa fiche permet d’explorer son catalogue.',
+      inputSchema: z.strictObject({
+        name: z.string().trim().min(1).max(200),
+        kind: z.enum(WATCH_KINDS as [string, ...string[]]),
+        city: z.string().max(100).optional(),
+        scale: z.enum(['local', 'national', 'international']).optional(),
+        website: z.string().max(500).optional(),
+        note: z.string().max(500).optional(),
+      }),
+      annotations: WRITE,
+    },
+    run('constellation_follow', (deps, a: { name: string; kind: string; city?: string; scale?: 'local' | 'national' | 'international'; website?: string; note?: string }) =>
+      engine(() => mutateConstellation(deps.store, (l) => applyAction(l, { type: 'addWatch', ...a, kind: a.kind as (typeof WATCH_KINDS)[number] }))),
+    ),
   );
 
   server.registerTool(

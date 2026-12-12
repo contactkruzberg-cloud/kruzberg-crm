@@ -76,6 +76,15 @@ describe('constellation : stockage', () => {
     await expect(mutate(mem.store, (l) => applyAction(l, add))).rejects.toThrow('Déjà suivi');
     await expect(mutate(mem.store, (l) => applyAction(l, { ...add, name: 'Autre', website: 'javascript:alert(1)' }))).rejects.toThrow('Lien invalide');
   });
+
+  it('lets the connector follow an actor (constellation_follow)', async () => {
+    const out = await ok('constellation_follow', { name: 'Popiette Prod', kind: 'manager', website: 'https://www.instagram.com/lisa.popiette/' });
+    expect(out.key).toBeTruthy();
+    expect((await loadDb(mem.store)).db.watch.some((w) => w.name === 'Popiette Prod' && w.kind === 'manager')).toBe(true);
+    const again = await call('constellation_follow', { name: 'Popiette Prod', kind: 'manager' });
+    expect(again.isError).toBe(true);
+    expect(again.content[0].text).toContain('Déjà suivi');
+  });
 });
 
 describe('constellation : file des recherches par la routine', () => {
