@@ -67,7 +67,7 @@ export function aggregate(db: Db, crm: CrmKnown = {}, opts: { includeHidden?: bo
       country: mostCommon(fs.map((f) => f.country)),
       scale: mostCommon(fs.map((f) => f.scale)) ?? watch?.scale,
       capacity: mostCommon(fs.map((f) => f.capacity)),
-      website: mostCommon(fs.map((f) => f.website)),
+      website: mostCommon(fs.map((f) => f.website)) ?? watch?.website,
       bandIds,
       lyonBands,
       refBands,

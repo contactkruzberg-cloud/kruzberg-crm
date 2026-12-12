@@ -64,6 +64,18 @@ describe('constellation : stockage', () => {
     expect(after.length).toBe(before.length + 1);
     expect(after.filter((r) => Number(r.version) > 1)).toHaveLength(0);
   });
+
+  it('follows a label added by hand, shows it with its link and refuses a duplicate', async () => {
+    const add = { type: 'addWatch' as const, name: 'Superpowerless', kind: 'label' as const, city: 'Lyon', website: 'https://www.instagram.com/superpowerless.prod/', note: 'Label DIY, prod/booking rock indé' };
+    const out = await mutate(mem.store, (l) => applyAction(l, add));
+    const { db } = await loadDb(mem.store);
+    const w = db.watch.find((x) => x.key === (out as { key: string }).key);
+    expect(w).toMatchObject({ name: 'Superpowerless', kind: 'label', city: 'Lyon', source: 'Ajout manuel' });
+    const e = aggregate(db).find((x) => x.key === w!.key);
+    expect(e?.website).toBe(add.website);
+    await expect(mutate(mem.store, (l) => applyAction(l, add))).rejects.toThrow('Déjà suivi');
+    await expect(mutate(mem.store, (l) => applyAction(l, { ...add, name: 'Autre', website: 'javascript:alert(1)' }))).rejects.toThrow('Lien invalide');
+  });
 });
 
 describe('constellation : file des recherches par la routine', () => {

@@ -101,7 +101,7 @@ export function EntityPanel({
             <KindBadge kind={e.kind} />
             {e.watch && (
               <Badge className="border-primary/40 text-primary">
-                <Star className="size-3" /> Cité en séance
+                <Star className="size-3" /> {e.watch.source === 'Ajout manuel' ? 'Suivi' : 'Cité en séance'}
               </Badge>
             )}
             {e.inCrm && (
@@ -139,7 +139,7 @@ export function EntityPanel({
           ) : (
             <>Pas encore croisé chez les groupes explorés.</>
           )}
-          {e.watch && <p className="mt-2 text-muted-foreground">Note de séance : {e.watch.note}</p>}
+          {e.watch && <p className="mt-2 text-muted-foreground">{e.watch.source === 'Ajout manuel' ? 'Note' : 'Note de séance'} : {e.watch.note}</p>}
           {e.inCrm && <p className="mt-2 text-muted-foreground">Dans le CRM sous « {e.inCrm.name} »{e.inCrm.city ? ` (${e.inCrm.city})` : ''}.</p>}
         </div>
 

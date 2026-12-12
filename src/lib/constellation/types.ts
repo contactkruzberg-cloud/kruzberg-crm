@@ -135,6 +135,8 @@ export interface Watch {
   scale?: 'local' | 'national' | 'international';
   note: string;
   source: string;
+  /** Site ou réseau de l'acteur (ajout manuel). */
+  website?: string;
 }
 
 export type JobKind = 'band' | 'discover' | 'discover_lyon' | 'roster' | 'synthesis' | 'managers' | 'ask';
@@ -200,6 +202,9 @@ export interface Entity {
 
 /** Every actor kind, in display order (one list for the whole app). */
 export const ENTITY_KINDS: EntityKind[] = ['tourneur', 'manager', 'label', 'salle', 'festival', 'organisateur', 'tete_affiche', 'plateau', 'media', 'dispositif'];
+
+/** Kinds of actor that can be followed by hand (not groups or one-off dates). */
+export const WATCH_KINDS: EntityKind[] = ['tourneur', 'label', 'manager', 'organisateur', 'salle', 'festival', 'media', 'dispositif'];
 
 export const KIND_LABEL: Record<EntityKind, string> = {
   tourneur: 'Tourneur',

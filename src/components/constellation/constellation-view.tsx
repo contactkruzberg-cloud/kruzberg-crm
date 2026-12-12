@@ -123,7 +123,7 @@ export function ConstellationView() {
         </div>
       ) : (
         <main className="flex-1">
-          {tab === 'ranking' && <Ranking data={data} onOpen={openEntity} onBand={openBand} selected={entityKey} goBands={() => setTab('bands')} />}
+          {tab === 'ranking' && <Ranking data={data} act={act} onOpen={openEntity} onBand={openBand} selected={entityKey} goBands={() => setTab('bands')} />}
           {tab === 'links' && <LinksTab data={data} pairs={links.pairs} onEntity={openEntity} onBand={openBand} />}
           {tab === 'graph' && <Graph data={data} pairs={links.pairs} onEntity={openEntity} onBand={openBand} selected={entityKey ?? bandId} />}
           {tab === 'patterns' && <Patterns data={data} act={act} onBand={openBand} />}

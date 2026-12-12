@@ -1,9 +1,10 @@
 'use client';
 
 import { useMemo, useRef, useState } from 'react';
-import { Database, MapPin, Search, Star, Trophy } from 'lucide-react';
+import { Database, MapPin, Plus, Search, Star, Trophy } from 'lucide-react';
+import { toast } from 'sonner';
 import { isEstablished } from '@/lib/constellation/tier';
-import { ENTITY_KINDS, KIND_COLOR, KIND_PLURAL, type Entity, type EntityKind } from '@/lib/constellation/types';
+import { ENTITY_KINDS, KIND_COLOR, KIND_LABEL, KIND_PLURAL, WATCH_KINDS, type Entity, type EntityKind } from '@/lib/constellation/types';
 import { Badge, Button, Dot, Empty, KindBadge, cn } from './ui';
 import type { State } from './use-constellation';
 import { TopActors } from './top-actors';
@@ -18,7 +19,9 @@ export function reachable(e: Entity) {
   return true;
 }
 
-export function Ranking({ data: all, onOpen, onBand, selected, goBands }: { data: State; onOpen: (key: string) => void; onBand: (id: string) => void; selected: string | null; goBands: () => void }) {
+type Act = (b: Record<string, unknown>) => Promise<unknown>;
+
+export function Ranking({ data: all, act, onOpen, onBand, selected, goBands }: { data: State; act: Act; onOpen: (key: string) => void; onBand: (id: string) => void; selected: string | null; goBands: () => void }) {
   // Général : tous les groupes. Émergents : sans les groupes établis (plus gros qu'Enola Gay, DITZ, Johnnie Carwash…).
   const [scope, setScope] = useState<'general' | 'emerging'>('general');
   const data = useMemo(() => (scope === 'emerging' ? { ...all, bands: all.bands.filter((b) => !isEstablished(b)), entities: all.entitiesEmerging } : all), [all, scope]);
@@ -68,7 +71,7 @@ export function Ranking({ data: all, onOpen, onBand, selected, goBands }: { data
             </Button>
           </div>
         </Empty>
-        <WatchList data={data} onOpen={onOpen} />
+        <WatchList data={data} act={act} onOpen={onOpen} />
       </div>
     );
 
@@ -238,20 +241,60 @@ export function Ranking({ data: all, onOpen, onBand, selected, goBands }: { data
   );
 }
 
-function WatchList({ data, onOpen }: { data: State; onOpen: (k: string) => void }) {
+function WatchList({ data, act, onOpen }: { data: State; act: Act; onOpen: (k: string) => void }) {
   const w = data.entities.filter((e) => e.watch);
-  if (!w.length) return null;
+  const [name, setName] = useState('');
+  const [kind, setKind] = useState<EntityKind>('label');
+  const [city, setCity] = useState('');
+  const [website, setWebsite] = useState('');
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const add = async (ev: React.FormEvent) => {
+    ev.preventDefault();
+    setBusy(true);
+    try {
+      await act({ type: 'addWatch', name, kind, city, website, note });
+      toast.success(`${name.trim()} ajouté à la constellation`);
+      setName('');
+      setCity('');
+      setWebsite('');
+      setNote('');
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Échec, réessaie');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const field = 'h-9 rounded-md border border-input bg-card px-3 text-sm outline-none focus:ring-2 focus:ring-ring/40';
   return (
     <div className="border-t pt-5">
-      <h3 className="text-sm font-semibold">Notés en séance</h3>
-      <p className="mb-3 text-xs text-muted-foreground">Ils remonteront dans le classement s’ils apparaissent chez les groupes explorés. Ouvre un tourneur pour explorer son catalogue.</p>
-      <div className="flex flex-wrap gap-2">
-        {w.map((e) => (
-          <button key={e.key} onClick={() => onOpen(e.key)} className="rounded-md border border-border px-2.5 py-1.5 text-left text-sm hover:bg-accent">
-            {e.name} <span className="text-xs text-muted-foreground">· {e.watch!.scale}</span>
-          </button>
-        ))}
-      </div>
+      <h3 className="text-sm font-semibold">Acteurs suivis</h3>
+      <p className="mb-3 text-xs text-muted-foreground">Cités en séance ou ajoutés à la main. Ils remonteront dans le classement s’ils apparaissent chez les groupes explorés. Ouvre un tourneur ou un label pour explorer son catalogue.</p>
+      {w.length > 0 && (
+        <div className="mb-3 flex flex-wrap gap-2">
+          {w.map((e) => (
+            <button key={e.key} onClick={() => onOpen(e.key)} className="rounded-md border border-border px-2.5 py-1.5 text-left text-sm hover:bg-accent">
+              {e.name} <span className="text-xs text-muted-foreground">· {e.watch!.scale ?? KIND_LABEL[e.kind].toLowerCase()}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      <form onSubmit={add} className="flex flex-wrap items-center gap-2">
+        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Ajouter un label, tourneur, manager…" className={cn(field, 'min-w-48 flex-1')} />
+        <select value={kind} onChange={(e) => setKind(e.target.value as EntityKind)} className={cn(field, 'w-36')} aria-label="Type d’acteur">
+          {WATCH_KINDS.map((k) => (
+            <option key={k} value={k}>
+              {KIND_LABEL[k]}
+            </option>
+          ))}
+        </select>
+        <input value={city} onChange={(e) => setCity(e.target.value)} placeholder="Ville" className={cn(field, 'w-28')} />
+        <input value={website} onChange={(e) => setWebsite(e.target.value)} placeholder="Lien (site, Instagram)" className={cn(field, 'min-w-48 flex-1')} />
+        <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note" className={cn(field, 'min-w-48 flex-1')} />
+        <Button type="submit" disabled={!name.trim() || busy}>
+          <Plus className="size-4" /> Ajouter
+        </Button>
+      </form>
     </div>
   );
 }

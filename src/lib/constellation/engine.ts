@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Store } from '@/lib/mcp/store';
 import { aggregate } from './aggregate';
 import { loadDb, mutate, pruneJobs, type Launch, type Loaded, type Scope } from './docs';
-import { isNoise, slug } from './normalize';
+import { entityKey, isNoise, slug } from './normalize';
 import { ASK_SCHEMA, BAND_SCHEMA, DISCOVER_SCHEMA, MANAGERS_SCHEMA, SYNTHESIS_SCHEMA, askPrompt, bandPrompt, discoverPrompt, managersPrompt, rosterPrompt, synthesisPrompt } from './prompts';
 import { SEED_BANDS, SEED_WATCH } from './seed';
 import {
@@ -20,6 +20,8 @@ import {
   type Scene,
   type Stage,
   type Synthesis,
+  type Watch,
+  WATCH_KINDS,
 } from './types';
 
 // Le moteur de Constellation dans le CRM. Les recherches ne tournent plus sur
@@ -214,6 +216,7 @@ export function workersToFire(db: Db, launch: Launch, now = Date.now()): number 
 
 export type Action =
   | { type: 'addBand'; name: string; city?: string; country?: string; why?: string; reference?: boolean }
+  | { type: 'addWatch'; name: string; kind: EntityKind; city?: string; scale?: Watch['scale']; note?: string; website?: string }
   | { type: 'setReference'; id: string; reference: boolean }
   | { type: 'setTier'; id: string; tier: 'emergent' | 'etabli' }
   | { type: 'discover'; angle: DiscoverAngle; autoExplore?: boolean }
@@ -247,6 +250,23 @@ export function applyAction(l: Loaded, a: Action): Record<string, unknown> {
       if (a.reference) b.reference = true;
       db.bands.push(b);
       return { ok: true, id };
+    }
+    case 'addWatch': {
+      const name = a.name?.trim();
+      if (!name) throw new ActionError('Nom manquant');
+      if (!WATCH_KINDS.includes(a.kind)) throw new ActionError('Type d’acteur inconnu');
+      const key = entityKey(a.kind, name);
+      if (db.watch.some((w) => w.key === key)) throw new ActionError('Déjà suivi dans la constellation');
+      const w: Watch = { key, name, kind: a.kind, note: a.note?.trim() || 'Ajouté à la main.', source: 'Ajout manuel' };
+      if (a.city?.trim()) w.city = a.city.trim();
+      if (a.scale) w.scale = a.scale;
+      const site = a.website?.trim();
+      if (site) {
+        if (!/^https?:\/\/\S+$/i.test(site)) throw new ActionError('Lien invalide (https://…)');
+        w.website = site;
+      }
+      db.watch.push(w);
+      return { ok: true, key };
     }
     case 'setBandStatus': {
       const b = db.bands.find((x) => x.id === a.id);
